@@ -1,0 +1,805 @@
+# pi-musicbox — Design
+
+A standalone, scheduled music player for a Raspberry Pi Zero 2 W running
+Raspberry Pi OS Lite, playing local files through a PCM5102A I2S DAC, managed
+from a simple mobile-friendly web UI.
+
+**Primary application:** outdoor holiday display — music starts around sunset,
+runs for a set time, and only during a seasonal date range. It runs off-grid:
+a **LiFePO4 battery with solar charging** powers both the Pi and the amplifier,
+so the design treats energy as a budget (§9). The design should
+remain general enough to release publicly (other DACs, Bluetooth, other Pi
+models).
+
+Status: design draft, 2026-11-29.
+
+---
+
+## 1. Goals and non-goals
+
+### Goals
+
+- Play scheduled music with start/stop triggers that include **sunrise,
+  sunset, civil dawn/dusk (± offset)**, **fixed times**, **durations**
+  ("stop after 3 hours"), and **end of playlist**.
+- Output to a **PCM5102A** DAC by default; support other targets (other I2S
+  DACs, USB DACs, HDMI, 3.5 mm jack on larger Pis, Bluetooth speakers).
+- Play from **local storage only** — no network dependency for playback or
+  scheduling.
+- Web UI usable by non-technical people on phones and desktops: upload/delete
+  music, manage playlists, play immediately, manage schedules, manage Wi-Fi.
+- Join known Wi-Fi networks at boot; if none work, start a **setup hotspot**
+  that gives full access to the UI.
+- Advertise as **`<hostname>.local`** via mDNS.
+- Play common formats, especially **MP3** and **AAC** (also M4A, FLAC, OGG,
+  Opus, WAV).
+- Survive the abuse of outdoor use: sudden power loss, cold, weak Wi-Fi.
+- Be **battery-aware**: switch the amplifier off when not playing, keep idle
+  draw low, cut back or skip playback when the battery is low, and shut down
+  cleanly before the BMS cuts power.
+
+### Non-goals (for now)
+
+- Streaming services, internet radio, or network-dependent playback.
+- Multi-room sync (Snapcast could be added later as an output).
+- Light-show sequencing (see §2: FPP already does that well).
+- HTTPS on the LAN (see §8.4).
+
+---
+
+## 2. Existing projects considered
+
+| Project | What it covers | Why not as the whole solution |
+|---|---|---|
+| **moOde** | MPD, I2S DACs, library, playlists, hotspot fallback, BT | Own image; dense UI; clock-radio is fixed-time only |
+| **Volumio** | Similar, plugin ecosystem | Heavy (Node) for 512 MB; no solar schedules |
+| **myMPD** | Very light mobile MPD client, timers, Lua scripts | UI too busy for target users; fixed-time timers |
+| **Falcon Player (FPP)** | Holiday-display player with sunset-relative schedules and audio | Built around light sequencing; own image; UI aimed at display hobbyists, not casual users |
+| **comitup / balena wifi-connect** | Fallback AP + Wi-Fi config with NetworkManager | Separate web server/UI on :80; breaks the single unified UI |
+
+**Decision:** use **MPD** as the playback engine and build a thin custom
+service for scheduling, Wi-Fi, outputs, and the UI. If the display ever needs
+synchronized lights, FPP is the better tool for that job; this project could
+then act as a simpler audio-only companion.
+
+Optional: **myMPD** can be installed alongside at `/advanced` for power users
+at negligible cost.
+
+---
+
+## 3. Hardware
+
+| Item | Notes |
+|---|---|
+| Raspberry Pi Zero 2 W | 512 MB RAM, quad A53, single 2.4 GHz radio shared by Wi-Fi + BT, no analog audio |
+| PCM5102A I2S DAC module | Line-level output only — needs an amplifier |
+| DS3231 RTC module | **Required.** I2C on GPIO2/3 (no conflict with I2S) |
+| Amplifier + outdoor speakers | **TPA3116D2** class-D board, 4.5–26 V, running directly from the 12.8 V battery (no converter); line level from the DAC |
+| LiFePO4 battery (internal BMS) | **ABK Power 12 V 20 Ah** (12.8 V nominal, ~256 Wh). No known data port (§9.3). Not expected to see freezing temperatures (§9.5) |
+| Solar panel + charge controller | MPPT with LiFePO4 profile |
+| 12 V → 5 V buck converter | ≥3 A, low quiescent current, for the Pi |
+| Amp power switch | The TPA3116D2's `SDZ` shutdown pin, driven directly from a GPIO after a small rework; P-MOSFET high-side switch as a fallback (§9.2) |
+| Battery monitor | **INA226** module on I2C + external **20 A / 75 mV** shunt (3.75 mΩ, ±21.8 A range) on the battery negative (§9.3). Not the module's onboard 0.1 Ω shunt, which saturates at 0.82 A |
+| Optional: momentary button, LED | Play/stop, force hotspot, status (§7.7) |
+
+### 3.1 Wiring
+
+**PCM5102A** (typical purple/red breakout):
+
+| DAC pin | Pi pin |
+|---|---|
+| VIN | 3.3 V or 5 V (per module; most have an onboard regulator) |
+| GND | GND |
+| BCK | GPIO18 (pin 12) |
+| LRCK / LCK | GPIO19 (pin 35) |
+| DIN | GPIO21 (pin 40) |
+| SCK | GND (use internal PLL) — often a solder jumper |
+| XSMT | High (3.3 V) or the DAC stays muted — often a solder jumper |
+| FMT, FLT, DEMP | Low (defaults) |
+
+**DS3231:** VCC→3.3 V, GND→GND, SDA→GPIO2 (pin 3), SCL→GPIO3 (pin 5).
+
+**Amp switch:** GPIO17 (pin 11, configurable) → 1 kΩ → TPA3116D2 `SDZ`,
+with the board's `SDZ` pull-up removed and a 100 kΩ pull-down added (§9.2).
+Must default to *off* when the GPIO is floating (pull-down), so the amp stays
+off while the Pi boots or if it crashes.
+
+**INA226:** VCC→3.3 V, GND→GND, SDA/SCL shared with the DS3231 (different
+addresses: DS3231 0x68, INA226 0x40 by default). VBUS→battery +. Shunt in
+the battery negative lead so it measures **everything**: the Pi's buck
+converter, the amp, *and* solar charging current (charge controller's battery
+negative goes to the load side of the shunt).
+
+Shunt sizing: the TPA3116D2 at 12.8 V peaks at roughly 3–4 A on loud
+passages, the Pi adds ~0.1 A, and charging from a 50–100 W panel is up to
+~7 A. A 20 A / 75 mV shunt covers all of that with margin and keeps
+resolution fine (~0.7 mA per bit with the INA226's 2.5 µV LSB). Remove or
+bypass the module's onboard 0.1 Ω shunt (R100) and wire the external one to
+IN+/IN−. The 20 Ah battery's BMS limit (typically ~20 A) is the hard ceiling
+anyway.
+
+### 3.2 `/boot/firmware/config.txt`
+
+```ini
+dtparam=audio=off
+dtoverlay=hifiberry-dac
+dtparam=i2c_arm=on
+dtoverlay=i2c-rtc,ds3231
+gpio=17=op,dl            # amp switch: output, driven low (off) from firmware boot
+dtparam=act_led_trigger=none
+dtparam=act_led_activelow=on   # ACT LED off (Zero 2 W); saves a little, less glow at night
+```
+Then remove `fake-hwclock` so it doesn't fight the RTC
+(`apt purge fake-hwclock`), and let `systemd-timesyncd` correct the RTC
+whenever a network is available.
+
+---
+
+## 4. Architecture
+
+```
+                         ┌───────────────── Pi Zero 2 W ─────────────────┐
+ Phone / laptop  ──HTTP──► Caddy :80                                      │
+ (hostname.local or      │  ├─ /              → static UI (Svelte build)  │
+  10.42.0.1 in hotspot)  │  ├─ /api, /events  → unix:/run/musicbox/api.sock
+                         │  └─ captive-portal probes → redirect to /      │
+                         │                                                │
+                         │  musicboxd (Go)                                │
+                         │  ├─ library / uploads    → /data/music         │
+                         │  ├─ playlists            → MPD stored playlists│
+                         │  ├─ scheduler (solar + fixed + duration)       │
+                         │  ├─ netwatch             → NetworkManager D-Bus│
+                         │  ├─ outputs / Bluetooth  → MPD, BlueZ D-Bus    │
+                         │  ├─ power    → amp GPIO, INA226 (I2C)          │
+                         │  ├─ system (hostname, tz, time, reboot)        │
+                         │  └─ settings             → /data/musicbox.db   │
+                         │            │ MPD protocol (unix socket)        │
+                         │           MPD ──► ALSA ──► I2S ──► PCM5102A    │
+                         │             └──► BlueALSA ──► BT speaker       │
+                         │  avahi-daemon (mDNS)   NM + dnsmasq (hotspot)  │
+                         └────────────────────────────────────────────────┘
+```
+
+### 4.1 Components
+
+| Component | Source | Role |
+|---|---|---|
+| MPD | Debian package | Decoding, playback, outputs, software volume, stored playlists |
+| Caddy | Debian package (or Caddy apt repo) | Static UI, reverse proxy to API, captive-portal handling |
+| musicboxd | **this project (Go)** | API, scheduler, Wi-Fi, outputs, system settings |
+| Web UI | **this project (Svelte)** | Static SPA, built at release time |
+| NetworkManager | Pi OS default | Wi-Fi client profiles + hotspot (with `dnsmasq-base`) |
+| avahi-daemon | Pi OS default | `hostname.local` |
+| BlueZ + BlueALSA | Debian (`bluez`, `bluez-alsa-utils`) | Bluetooth A2DP output without PipeWire |
+| systemd-timesyncd | Pi OS default | NTP when online; keeps RTC accurate |
+
+### 4.2 Resource budget (approx.)
+
+MPD ~20 MB, Caddy ~30 MB, musicboxd ~15–25 MB, NM/avahi/BlueALSA ~20 MB.
+Comfortable within 512 MB. 64-bit Pi OS Lite is fine; 32-bit would save a
+little RAM if ever needed.
+
+---
+
+## 5. Backend: musicboxd (Go)
+
+### 5.1 Why Go
+
+Single static binary, low memory, trivial cross-compilation
+(`GOOS=linux GOARCH=arm64`), and clean packaging as a `.deb` for public
+release.
+
+### 5.2 Libraries (candidates)
+
+| Need | Library | Notes |
+|---|---|---|
+| HTTP routing | `net/http` (Go 1.22+ patterns) | No framework needed |
+| MPD client | `github.com/fhs/gompd/v2` | Includes `idle` watcher |
+| Solar times | `github.com/sixdouglas/suncalc` | Port of suncalc.js; gives sunrise/sunset **and** dawn/dusk. Validate against NOAA for a few dates/latitudes |
+| D-Bus | `github.com/godbus/dbus/v5` | Base for NM, BlueZ, hostnamed, timedated, logind |
+| NetworkManager | `github.com/Wifx/gonetworkmanager/v2` | Or direct D-Bus calls |
+| Tag reading | `github.com/dhowden/tag` | Titles/artists/duration for the UI (MPD also provides this) |
+| SQLite | `modernc.org/sqlite` | Pure Go — no cgo, keeps cross-compiling easy |
+| PIN hashing | `golang.org/x/crypto/argon2` or `bcrypt` | |
+| GPIO | `github.com/warthog618/go-gpiocdev` | Character-device GPIO (no sysfs) for amp switch, button, LED |
+| I2C | `periph.io/x/conn` + `periph.io/x/devices` | INA226 (driver included) |
+
+Timezones come from the system tzdata (`time.LoadLocation`); embed
+`time/tzdata` as a fallback.
+
+### 5.3 Process model
+
+- Runs as system user `musicbox` (group `audio`), via systemd unit.
+- Listens on a unix socket `/run/musicbox/api.sock` (Caddy proxies to it).
+- Talks to MPD over `/run/mpd/socket`.
+- Privileged actions via **polkit rules** for the `musicbox` user:
+  NetworkManager, BlueZ, `org.freedesktop.hostname1`,
+  `org.freedesktop.timedate1`, `org.freedesktop.login1` (reboot).
+- One small root helper (`musicbox-helper`, via a sudoers rule restricted to
+  that binary) for edits to `/boot/firmware/config.txt` (DAC overlay changes)
+  and writing `mpd.conf` + restarting MPD.
+
+### 5.4 API sketch
+
+```
+GET    /api/status                     now playing, volume, output, next event, clock state
+GET    /api/events                     SSE stream (driven by MPD idle + scheduler)
+POST   /api/play        {playlist, shuffle?, volume?}
+POST   /api/stop
+POST   /api/volume      {level}
+GET    /api/library     ?q=
+POST   /api/library     multipart upload (one file per request; progress client-side)
+DELETE /api/library/{id}
+GET    /api/playlists               POST /api/playlists
+PUT    /api/playlists/{name}        DELETE /api/playlists/{name}
+GET    /api/schedules               POST /api/schedules
+PUT    /api/schedules/{id}          DELETE /api/schedules/{id}
+GET    /api/schedules/preview       ?days=7  → resolved start/stop times
+GET    /api/wifi                    known + scanned networks, current state
+POST   /api/wifi/connect {ssid, psk}
+DELETE /api/wifi/{ssid}
+PUT    /api/wifi/hotspot {ssid, psk}
+GET    /api/outputs                 PUT /api/outputs/active
+POST   /api/outputs/test
+GET    /api/bluetooth/scan          POST /api/bluetooth/{mac}/pair  DELETE …
+GET    /api/power                   battery SoC/voltage/current, charging, amp state, policy level
+PUT    /api/power/settings          thresholds, amp GPIO, monitor type
+GET    /api/system                  PUT /api/system {hostname, timezone, location}
+POST   /api/system/time  {browser_time}   (only applied if clock unsynced, §6.5)
+POST   /api/system/reboot
+POST   /api/auth/login   {pin}      (only when a PIN is set)
+```
+
+---
+
+## 6. Scheduler
+
+### 6.1 Data model
+
+Stored in SQLite (shown as YAML for readability):
+
+```yaml
+id: 3
+name: Holiday evening
+enabled: true
+days: [mon, tue, wed, thu, fri, sat, sun]
+date_range: {from: "11-25", to: "01-06"}       # optional; recurs yearly; may wrap new year
+start: {kind: solar, event: sunset, offset: -15m}
+stop:  {kind: duration, value: 4h}
+#  start kinds: time {at: "17:00"} | solar {event, offset}
+#  stop kinds:  time | solar | duration {value} | end_of_playlist
+playlist: Holiday Mix
+shuffle: true
+repeat: true
+volume: 70
+fade_in: 30s
+fade_out: 30s
+output: dac                                    # or a specific output id
+fallback_output: dac                           # if output unavailable (e.g. BT speaker off)
+```
+
+Solar events: `sunrise`, `sunset`, `civil_dawn`, `civil_dusk`.
+
+**Date range is first-class**, not an afterthought — it's what makes a
+holiday display "set it up once in November and forget it."
+
+Global settings that affect all schedules:
+
+- `quiet_hours`: optional hard window (e.g. 22:00–07:00) during which nothing
+  plays regardless of schedules — a neighbor-friendliness guard.
+- `max_volume`: optional cap.
+- **Battery policy** (§9.4): may lower volume, shorten, or skip a window. The
+  reconciler treats it as one more input to the desired state, and the UI
+  says why ("Skipped tonight: battery at 18%").
+
+### 6.2 Engine
+
+- No cron — solar times change daily.
+- A single goroutine owns the schedule state:
+  1. Compute every schedule's resolved windows for yesterday, today and
+     tomorrow (yesterday catches windows that cross midnight).
+  2. Determine the desired state *now* (which schedule, if any, should be
+     playing).
+  3. Reconcile with MPD (start/stop/fade).
+  4. Sleep until `min(next transition, 60 s)`, or until woken by a schedule
+     edit, manual action, or clock change.
+- Reconciliation-based (desired vs. actual) rather than event-based, so it is
+  naturally correct after **reboots, power cuts, clock corrections, and
+  edits**. If power returns at 18:30 inside a 16:15–20:15 window, playback
+  resumes at 18:30.
+
+### 6.3 Edge cases
+
+| Case | Behaviour |
+|---|---|
+| Stop before start (e.g. sunset → 01:00) | Stop is on the following day |
+| DST transitions | All computation in tz-aware `time.Time` in the configured zone |
+| Sun doesn't rise/set (polar) | Skip that day; UI shows a warning on the schedule |
+| Overlapping schedules | UI warns on save; at runtime the later-starting window wins |
+| Date range wraps year (11-25 → 01-06) | Handled explicitly |
+| Duration stop with end-of-playlist and no repeat | Stops at whichever comes first |
+| Output unavailable at start | Use `fallback_output`, log + show in UI |
+
+### 6.4 Manual override
+
+- Manual **Play** or **Stop** suspends scheduler control until the next
+  scheduled transition. The home screen says so plainly:
+  "Playing manually — schedule resumes at 4:12 PM."
+- A "Resume schedule" button clears the override immediately.
+
+### 6.5 Location and clock
+
+- Location (lat/lon) is required for solar triggers. Set via **city search**
+  against a bundled GeoNames `cities15000` extract (~2 MB, embedded), with
+  manual lat/lon as fallback. Browser geolocation is not available over plain
+  HTTP.
+- Timezone defaults from the chosen city, editable.
+- The **DS3231 RTC** keeps time across power loss without network. NTP
+  corrects it whenever online.
+- Belt-and-braces: the UI sends browser time on load. If `timedatectl`
+  reports the clock unsynchronized *and* it differs by >60 s, musicboxd sets
+  it (and the RTC). If the RTC is missing or reports an implausible time
+  (before the build date), the UI shows a persistent "Clock may be wrong"
+  banner and schedules show a warning.
+
+---
+
+## 7. Web UI
+
+### 7.1 Principles
+
+- Plain language ("Speaker", "Wi-Fi", "Music", never "ALSA" or "MPD").
+- Large touch targets; works one-handed on a phone in the cold.
+- Every schedule shows what it will **actually do**, in real times.
+- Confirm only destructive actions.
+- Static Svelte SPA served by Caddy; live updates over SSE.
+
+### 7.2 Home
+
+- Big Play/Stop, volume slider, current song.
+- "Play now" playlist picker.
+- Next-event card: "Holiday evening starts today at 4:12 PM (15 min before
+  sunset) and plays for 4 hours."
+- Status chips: Wi-Fi / hotspot, clock OK, output, **battery** (% and
+  charging/discharging, if a monitor is configured).
+
+### 7.3 Music
+
+- Upload via phone file picker or desktop drag-and-drop, per-file progress.
+- Search, delete, free-space indicator.
+- Deleting a song removes it from playlists (with a note listing which).
+
+### 7.4 Playlists
+
+- Create / rename / delete; add songs via checkboxes; drag to reorder.
+- Stored as MPD stored playlists (m3u in `/data/playlists`) — portable and
+  inspectable.
+
+### 7.5 Schedules
+
+- Sentence-style builder:
+  *Start* **[at sunset ▾] [15 min ▾] [before ▾]**
+  *Stop* **[after ▾] [4 hours ▾]**
+  *Between* **[Nov 25] and [Jan 6]** *on* **[every day ▾]**
+  *Play* **[Holiday Mix ▾]** *shuffled* ☑ *volume* ━━●━━
+- **7-day preview** with concrete times beneath the builder.
+- Enable/disable toggle per schedule; "Run now" to test.
+
+### 7.6 Settings
+
+- **Wi-Fi:** current connection + signal, scan list, join, forget, priority;
+  hotspot name and password.
+- **Speaker:** output picker, "Play test sound", Bluetooth pair/forget, DAC
+  model (reboot required).
+- **Location & time:** city, timezone, clock status.
+- **Quiet hours / max volume.**
+- **Power:** battery status and a 7-day history chart (SoC at start and end of
+  each night's show, energy used per show); low-battery thresholds; amp
+  switch on/off delays; battery capacity (Ah); monitor type (INA226 / none).
+- **Device name** (hostname).
+- **PIN:** off by default; when set, required for everything except viewing
+  status (see §8.3).
+- **Reboot.**
+
+### 7.7 Optional physical controls
+
+- Button: short press = play/stop (manual override); hold 10 s = force setup
+  hotspot (recovery path if Wi-Fi details change).
+- LED: solid = playing, slow blink = idle, fast blink = hotspot mode.
+
+---
+
+## 8. Networking
+
+### 8.1 Known networks
+
+Each known network is a NetworkManager connection profile (autoconnect,
+priority). Profiles created by Raspberry Pi Imager's OS customisation land
+there too, so pre-seeding Wi-Fi at flash time works with no extra steps.
+
+### 8.2 netwatch (part of musicboxd)
+
+1. At boot, wait up to **45 s** for NM to bring a Wi-Fi client connection to
+   `connected`.
+2. If none, activate the **hotspot profile**:
+   - `802-11-wireless.mode=ap`, `ipv4.method=shared` (NM runs dnsmasq for
+     DHCP), address `10.42.0.1`.
+   - SSID `MusicBox-XXXX` (last 4 of MAC), **WPA2** with a default password
+     printed in the docs / on a sticker; changeable in the UI. Because it's
+     WPA2-protected, hotspot mode gets **full UI access**, not just a Wi-Fi
+     page.
+3. **Captive portal:**
+   - `/etc/NetworkManager/dnsmasq-shared.d/captive.conf`:
+     `address=/#/10.42.0.1` (all DNS → the Pi).
+   - Caddy answers OS connectivity probes (`/generate_204`,
+     `/hotspot-detect.html`, `/ncsi.txt`, `/connecttest.txt`, …) with a
+     redirect to `http://10.42.0.1/`, so phones pop up the UI.
+4. **Retry known networks** every 5 min while in hotspot mode — but only when
+   no hotspot clients are associated (the single radio can't scan without
+   disrupting the AP). Concurrent AP+STA via a virtual `uap0` interface is
+   avoided as unreliable on brcmfmac.
+5. **Safe switching:** joining a new network from the UI shows, before acting:
+   "MusicBox will now join *HomeWiFi*. Reconnect your phone to *HomeWiFi* and
+   go to **http://musicbox.local**." musicboxd then tries the new profile for
+   30 s; on failure it reverts to the previous connection or the hotspot.
+6. **Link loss while running:** if a client connection drops and doesn't
+   return within 5 min, fall back to the hotspot. Playback is unaffected
+   either way.
+
+### 8.3 Authentication
+
+- Default: no PIN (trusted LAN, WPA2 hotspot).
+- Optional numeric PIN (4–8 digits), hashed in SQLite. When set, a session
+  cookie (HttpOnly, SameSite=Strict, long-lived) is issued on login; status
+  and the next-event card remain visible without it, everything else
+  requires it.
+- Rate-limit PIN attempts (e.g. exponential backoff after 5 failures).
+- PIN reset: hold the physical button 10 s (if fitted), or delete a file on
+  the boot partition (`/boot/firmware/musicbox-reset-pin`) from another
+  computer.
+
+### 8.4 mDNS and HTTPS
+
+- `avahi-daemon` advertises `<hostname>.local`; hostname changes go through
+  `hostnamectl` and an Avahi restart. Also advertise `_http._tcp` so the
+  device shows up in Bonjour browsers.
+- Plain HTTP only. `tls internal` would trigger certificate warnings that are
+  worse for the target users than the risk on a home LAN. Consequences
+  accepted: no browser geolocation, no installable PWA.
+
+---
+
+## 9. Power: LiFePO4 battery with solar charging
+
+The Pi and amplifier both run from one LiFePO4 battery charged by solar. The
+holiday season has the **shortest days and weakest sun** of the year, exactly
+when the display runs, so the design assumes energy is scarce.
+
+### 9.1 Energy budget (worked example — replace with measured values)
+
+| Load | Draw | Hours/day | Wh/day |
+|---|---|---|---|
+| Pi Zero 2 W idle, Wi-Fi on (incl. buck losses) | ~0.8–1.0 W | 24 | ~20–24 |
+| Pi while playing | ~1.2 W | 4 | (included above, +~1) |
+| Class-D amp, moderate outdoor volume | ~5–15 W average | 4 | ~20–60 |
+| Amp idle if left on (why it gets switched off) | ~0.5–2 W | 20 | ~10–40 |
+| **Total with amp switching** | | | **~40–85 Wh/day** |
+
+- The Pi is a fixed ~20+ Wh/day tax, because the Zero 2 W has no real sleep
+  state. The amp dominates while playing; **volume is the main lever**.
+- Size battery and panel so that several overcast December days in a row
+  don't drain it. Rule of thumb: battery ≥ 3 days' consumption; panel sized
+  for the worst-month sun hours at the site, not the average.
+
+**With the 20 Ah battery:** ~256 Wh nominal; using 90% → 10% leaves ~205 Wh.
+Ignoring solar, that's about **2½ days at the high end** of the estimate
+(85 Wh/day) or **5 days at the low end** (40 Wh/day). The Pi alone (~22 Wh/day)
+would take ~9 days. Practical consequences:
+
+- Amp volume decides whether this is comfortable or marginal; the first
+  week's measured per-show energy (§7.6) will tell.
+- The Conserve level (§9.4) is likely to engage after a couple of dull days,
+  which is the intended behaviour rather than a fault.
+- Panel and controller must replace roughly a full day's use on a typical
+  December day. As a rough guide, 50–85 Wh/day at ~2 effective sun hours
+  needs a ~30–50 W panel before losses; 50–100 W gives margin.
+- The Power page's per-show energy history (§7.6) is there to replace these
+  estimates with real numbers after the first week.
+
+### 9.2 Amplifier power switching
+
+- musicboxd drives the amp switch GPIO:
+  - **On** ~1–2 s *before* playback starts (lets the amp settle, avoids a
+    thump), then start with a fade-in.
+  - **Off** after fade-out plus a configurable hold time (default 30 s), so
+    short gaps (manual stop/start, track changes) don't cycle it.
+- Firmware sets the GPIO low at boot (§3.2) and the circuit has a pull-down,
+  so the amp is off until musicboxd decides otherwise, and goes off again if
+  musicboxd crashes and the GPIO is released (the unit's `ExecStopPost` also
+  forces it low).
+- A "Test sound" in Settings turns the amp on for the test.
+- If the amp has an enable/standby pin, drive that instead of switching its
+  supply: lower inrush and no thump.
+
+#### This amp
+
+The chosen board is **TPA3116D2**-based and accepts 4.5–26 V, so it runs
+straight off the battery.
+
+- **Shutdown pin (`SDZ`, active low):** high = run, low = shutdown with
+  near-zero current. Its logic-high threshold is ~2 V, so a 3.3 V GPIO can
+  drive it. Boards usually tie it high to the supply through a resistor,
+  sometimes with a pad or header.
+  - **Rework:** remove (or cut the trace to) the board's `SDZ` pull-up, fit a
+    ~100 kΩ pull-down from `SDZ` to GND, and drive `SDZ` from the amp GPIO
+    through a ~1 kΩ series resistor. Share GND between Pi and amp.
+  - Result: GPIO high = amp on. The pull-down holds the amp **off whenever
+    the Pi isn't actively driving it**: booting, crashed, shut down by the
+    battery policy, or unpowered. That's the property that matters on
+    battery, since the amp is fed directly from it.
+  - Never connect a Pi GPIO to `SDZ` while the board's pull-up to 12 V is
+    still in place.
+  - If the board can't be reworked, use the P-MOSFET high-side switch
+    instead, with its gate pulled up to the battery (off by default) and an
+    NPN driven by the GPIO to turn it on. That also defaults off when the
+    Pi is unpowered.
+  - The chip also has a `MUTE` pin; if the board breaks it out, holding the
+    output muted for a moment after `SDZ` goes high further reduces turn-on
+    pops. Not required: the software fade-in already starts from silence.
+  - `FAULTZ` (open-drain, low on over-current/over-temperature) could be read
+    on a spare GPIO to report amp faults in the UI. Optional.
+- **Idle draw:** the TPA3116D2 idles around a few hundred mW at 12 V,
+  with shutdown current in the microamps. Many boards add an always-on power
+  LED, and Bluetooth boards add a BT module too; check whether the board has
+  one and remove the LED if possible.
+- **Power at 12.8 V:** roughly 2 × 15–20 W into 4 Ω at the clipping point,
+  much less at normal listening levels. Average draw is set by volume,
+  which matters more than the amp's rating.
+To check on the board: where `SDZ`'s pull-up resistor is (trace it from chip
+pin 1), whether `MUTE`/`FAULTZ` are broken out, and whether it has a
+Bluetooth module or always-on LED. A Bluetooth module adds idle draw and its
+own connection chimes, and isn't needed here.
+
+### 9.3 Battery monitoring
+
+The battery has an internal BMS whose external monitoring (if any) is
+unknown. Many drop-in LiFePO4 batteries expose data only over **Bluetooth LE**
+to a phone app; few have a wired port. So the design doesn't depend on the
+BMS: the primary monitor is an **INA226 shunt monitor** that the Pi reads
+directly.
+
+Pluggable `power.Monitor` interface:
+
+| Monitor | Gives | Notes |
+|---|---|---|
+| **INA226 (I2C)** — default | Pack voltage, current in/out, energy | SoC by coulomb counting (below) |
+| **BMS over BLE** — maybe later | SoC, cell voltages, temperature, BMS state | Only if the battery turns out to have BLE *and* its protocol is known (many use JBD or similar). Reads every ~60 s on the shared Wi-Fi/BT radio are fine |
+| **None** | Nothing | Battery features hidden; schedules run as configured |
+
+**Why not voltage alone:** LiFePO4's voltage curve is nearly flat from ~90%
+down to ~20% (≈13.0–13.3 V at rest), and it sags under amp load and rises
+while charging. Voltage can reliably flag *nearly full* and *nearly empty*,
+but not much in between.
+
+**SoC by coulomb counting:**
+- Integrate current every second (INA226 averaging handles the amp's audio
+  ripple); capacity (Ah) and a charge efficiency (~99%) are settings.
+- **Re-anchor to 100%** when voltage stays at the charge controller's
+  absorption level with charge current tapering below a threshold (default
+  2% of capacity = 0.4 A for 20 Ah) for several minutes.
+  - The absorption voltage is a setting. The controller's actual values
+    aren't known yet, so the default is a conservative **≥ 14.0 V**, which
+    any LiFePO4 profile reaches (typical absorption 14.2–14.6 V, float
+    13.5–13.6 V). Set it to the controller's real absorption voltage once it
+    arrives.
+  - If the controller drops to float before the taper condition is seen,
+    also accept "held ≥ float voltage for 30 min with charge current under
+    the threshold" as full.
+- Capacity default: **20 Ah**.
+- **Voltage safety floor:** regardless of the counted SoC, resting voltage
+  below ~12.8 V or loaded voltage below ~12.0 V forces the Skip/Shutdown
+  levels in §9.4. This catches counting drift and covers the period before
+  the first full charge.
+- Until the first re-anchor after install, SoC shows as "estimating" and only
+  the voltage floor applies.
+- Store the running SoC on `/data` every few minutes so it survives reboots
+  (with RTC time, the gap is short and small).
+
+Readings every 10 s for the UI; history (1-minute averages, 30 days) in
+SQLite on `/data`, a few hundred KB.
+
+### 9.4 Low-battery policy
+
+Thresholds on estimated SoC, with the voltage floor from §9.3 as a backstop;
+all configurable, with hysteresis so it doesn't flap:
+
+| Level | Default | Behaviour |
+|---|---|---|
+| Normal | > 40% | Schedules run as configured |
+| Conserve | ≤ 40% | Volume capped (default 70% of scheduled), windows shortened (default to 50%) |
+| Skip | ≤ 20% | Scheduled shows don't start; manual play still allowed with a warning |
+| Shutdown | ≤ 10%, or loaded voltage < ~11.8 V for 30 s | Amp off, clean `poweroff` |
+
+- A show already running when the level drops finishes its fade and stops at
+  Skip or below. Conserve takes effect at the next show.
+- **Clean shutdown matters:** the internal BMS's low-voltage disconnect is an
+  abrupt power cut, and repeated ones are hard on the SD card (§11). It also
+  may need a charger connected to "wake" the battery afterwards, depending on
+  the BMS. The order must always be: Pi shuts down → LVD (below) cuts →
+  internal BMS cutoff never reached.
+- **Coming back:** after `poweroff` the Pi stays off until power is cycled.
+  Two options, to decide (§16):
+  1. **Low-voltage disconnect (LVD) module** with hysteresis between the
+     battery and the 5 V buck: cuts at ~12.0 V, reconnects at ~13.2 V once
+     solar has recharged it. musicboxd shuts down *before* the LVD trips; the
+     LVD then removes power and restores it later, and the Pi boots normally.
+     Simple and cheap.
+  2. **Power-management HAT** (Witty Pi-style) with its own RTC and wake
+     logic. More capable, more cost and complexity; it would replace the
+     DS3231.
+- Without the INA226, the only protection is the LVD/BMS cutoff, and
+  shutdowns are abrupt — another reason to fit one.
+
+### 9.5 Cold-weather charging
+
+LiFePO4 **must not be charged below 0 °C**; doing so plates lithium and
+permanently damages the cells.
+
+**This deployment:** the battery isn't expected to see freezing
+temperatures, so no extra hardware is planned. Whether the ABK battery's
+internal BMS has low-temperature charge cutoff is unknown, so it's worth
+keeping in mind if the display ever moves somewhere colder. Options then: a
+charge controller with a battery temperature sensor, a self-heating battery,
+or a DS18B20 probe (1-Wire on a spare GPIO) so musicboxd can at least report
+battery temperature.
+
+For a public release, this section becomes a documented requirement for
+anyone deploying where it freezes.
+
+### 9.6 Other power savings
+
+- Disable HDMI output at boot, ACT LED off (§3.2).
+- Keep Wi-Fi on (it's how the device is managed); NM Wi-Fi power save on.
+  Option for later: **Wi-Fi off overnight** outside a management window, with
+  the button (§7.7) to wake it. Saves ~0.2–0.3 W, at the cost of
+  manageability.
+- Hotspot mode keeps the radio busier than client mode; after 30 min in
+  hotspot mode with no clients, idle-retry known networks as in §8.2.
+- Bluetooth off unless a BT output is configured.
+
+## 10. Outdoor / holiday-display considerations
+
+- **Always powered:** with the battery, the Pi runs continuously and the
+  schedule does everything; power cuts only happen through the low-battery
+  path (§9.4). The reconciliation scheduler (§6.2) still resumes correctly
+  after any cut.
+- **Temperature:** the Pi Zero 2 W and DS3231 tolerate typical winter
+  temperatures; the bigger risks are condensation, SD-card reliability, and
+  the battery (§9.5). Use a sealed enclosure with a desiccant pack, a
+  quality/industrial SD card, and keep the Pi powered (self-heating helps).
+  Keep the battery in its own insulated box if practical.
+- **Wi-Fi range:** the Zero 2 W has a small PCB antenna and no external
+  connector. Expect marginal signal outdoors. Playback never depends on it;
+  the hotspot fallback means it's always manageable from a phone standing
+  next to it.
+- **Neighbors:** quiet hours and max volume (§6.1) guard against
+  misconfigured schedules.
+
+---
+
+## 11. Storage and reliability
+
+- **Partitions:** standard boot + root, plus a **`/data`** partition (ext4,
+  `noatime`, `commit=60`) holding music, playlists, the SQLite DB, and MPD's
+  database/state.
+- **journald** `Storage=volatile` (logs in RAM); an optional "Download logs"
+  button in Settings.
+- **SQLite** in WAL mode with `synchronous=NORMAL`; config files written
+  atomically (temp → fsync → rename).
+- **Optional read-only root** via raspi-config's overlay FS; all writes then
+  go to `/data`. Updates require temporarily disabling the overlay.
+- Optional: auto-mount a USB stick read-only as an extra music source.
+- Uploads check free space first and reject files over a sane limit (e.g.
+  500 MB).
+
+---
+
+## 12. Audio configuration
+
+- MPD `mpd.conf` is **generated** by musicboxd from a template and the set of
+  configured outputs; switching active outputs at runtime uses the MPD
+  protocol (`enableoutput` / `disableoutput`), not file edits.
+- PCM5102A has no hardware mixer → `mixer_type "software"`.
+- `always_on "yes"` on the DAC output to avoid open/close pops; scheduled
+  starts/stops use software fades.
+- ReplayGain `auto` if tags are present, to even out mixed-source music.
+- Supported targets:
+  - I2S DAC overlays (dropdown): `hifiberry-dac` (PCM5102A),
+    `hifiberry-dacplus`, `iqaudio-dacplus`, `allo-boss-dac-pcm512x-audio`,
+    `justboom-dac`, … — changing it edits `config.txt` and reboots.
+  - USB DACs (detected by ALSA card name, hotplug-aware).
+  - HDMI and the 3.5 mm jack on Pi 3/4/5.
+  - Bluetooth via BlueALSA: scan/pair/trust/connect from the UI; trusted
+    devices reconnect at boot. Caveat: Wi-Fi and BT share one radio on the
+    Zero 2 W — BT audio may stutter during heavy Wi-Fi traffic (uploads).
+
+---
+
+## 13. Repository layout (planned)
+
+```
+cmd/musicboxd/          main daemon
+cmd/musicbox-helper/    tiny root helper (config.txt, mpd.conf)
+internal/api/           HTTP handlers, auth, SSE
+internal/scheduler/     schedule model, solar resolution, reconciler
+internal/mpd/           MPD client wrapper + idle watcher
+internal/netwatch/      NetworkManager integration, hotspot logic
+internal/outputs/       output discovery, mpd.conf templating, BlueZ
+internal/power/         amp GPIO, Monitor interface (ina226, none), SoC estimator, battery policy
+internal/system/        hostname, timezone, clock, reboot
+internal/store/         SQLite schema + migrations
+web/                    Svelte SPA
+packaging/
+  debian/               .deb packaging
+  systemd/              unit files
+  polkit/               rules
+  caddy/Caddyfile
+  mpd/mpd.conf.tmpl
+  nm/                   hotspot profile template, captive.conf
+image/                  rpi-image-gen / pi-gen config for a prebuilt image
+DESIGN.md
+```
+
+---
+
+## 14. Phases
+
+1. **Base:** OS config, DAC + RTC, MPD, **amp GPIO switching**, scheduler
+   with a CLI and unit tests for solar resolution, midnight/date-range wrap,
+   DST, and power-loss resume. Measure real Pi and amp draw to firm up §9.1.
+2. **Web UI:** library, playlists, schedules with 7-day preview, playback.
+3. **Networking:** netwatch, hotspot, captive portal, Wi-Fi settings, mDNS
+   hostname changes.
+4. **Power:** INA226 monitor, coulomb-counting SoC with full-charge
+   re-anchor and voltage floor, low-battery policy, clean shutdown, Power page
+   with history. BLE BMS reader only if the battery turns out to support it.
+5. **Outputs:** output selection, test sound, Bluetooth, DAC overlay picker.
+6. **Hardening:** PIN, quiet hours, read-only root option, physical button/LED.
+7. **Release:** `.deb` + one-line installer for existing Pi OS Lite; prebuilt
+   image via `rpi-image-gen`/`pi-gen`.
+
+---
+
+## 15. Decisions log
+
+| Date | Decision |
+|---|---|
+| 2026-11-29 | MPD as playback engine; custom thin service + UI rather than moOde/Volumio/FPP |
+| 2026-11-29 | Backend in **Go**; frontend Svelte SPA served by Caddy |
+| 2026-11-29 | Primary use: outdoor holiday display → date ranges first-class, quiet hours, power-loss resume |
+| 2026-11-29 | **DS3231 RTC required** (ordered) |
+| 2026-11-29 | Optional PIN, **off by default**; hotspot is WPA2 with full UI access |
+| 2026-11-29 | Plain HTTP on LAN; no HTTPS |
+| 2026-11-29 | BlueALSA (not PipeWire) for Bluetooth |
+| 2026-11-29 | Off-grid: LiFePO4 + solar powers Pi and amp → amp switched by GPIO with playback, battery monitor + low-battery policy, clean shutdown before BMS cutoff |
+| 2026-11-29 | Amp is a TPA3116D2 board on the battery directly → switched via `SDZ` (reworked to default-off pull-down), not by cutting its supply |
+| 2026-11-29 | Battery has an internal BMS (no Daly) → INA226 shunt monitor is the primary battery monitor; BLE BMS reading only as a possible later addition |
+| 2026-11-29 | Battery is ABK Power 12 V 20 Ah (~205 Wh usable); no freezing expected, so no cold-charge hardware; INA226 with 20 A / 75 mV external shunt; re-anchor voltage defaults to 14.0 V until the controller's values are known |
+
+## 16. Open questions
+
+- Confirm `suncalc` accuracy against NOAA values at the deployment latitude.
+- Battery (ABK Power 12 V 20 Ah, no model number found): does it offer
+  Bluetooth monitoring (§9.3)? Low-temperature charge cutoff only matters if
+  it's ever used below freezing (§9.5).
+- Charge controller (on order): model, and its absorption/float voltages.
+  Set the SoC re-anchor voltage from these when it arrives (§9.3).
+- Amplifier (TPA3116D2): can the `SDZ` pull-up be reworked, are
+  `MUTE`/`FAULTZ` accessible, does it have Bluetooth or an always-on LED
+  (§9.2)?
+- Recovery after low-battery shutdown: LVD module or power-management HAT
+  (§9.4)?
+- Battery and panel sizing once real draw is measured (§9.1).
+- Default hotspot password scheme: fixed default vs. per-device (derived from
+  serial and printed on a label)?
+- Project name — `pi-musicbox` is a placeholder.
