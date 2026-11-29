@@ -1,0 +1,281 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1150" width="1200" height="1150" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">
+  <style>
+    .box   { fill: #f6f7f9; stroke: #333; stroke-width: 1.5; }
+    .pi    { fill: #eef6ee; stroke: #2d6a2d; stroke-width: 2; }
+    .title { font-size: 14px; font-weight: 600; fill: #111; }
+    .h     { font-size: 17px; font-weight: 700; fill: #111; }
+    .sub   { font-size: 11px; fill: #444; }
+    .lbl   { font-size: 11px; fill: #222; }
+    .pos   { stroke: #c62828; stroke-width: 3; fill: none; }
+    .neg   { stroke: #111; stroke-width: 3; fill: none; }
+    .v5    { stroke: #ef6c00; stroke-width: 2.5; fill: none; }
+    .sig   { stroke: #1565c0; stroke-width: 1.6; fill: none; }
+    .i2c   { stroke: #2e7d32; stroke-width: 1.6; fill: none; }
+    .p33   { stroke: #c62828; stroke-width: 1.6; fill: none; }
+    .gnd   { stroke: #111; stroke-width: 1.6; fill: none; }
+    .aud   { stroke: #6a1b9a; stroke-width: 2; fill: none; }
+    .sense { stroke: #555; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+    .spk   { stroke: #6a1b9a; stroke-width: 2.5; fill: none; }
+    .dot   { fill: #111; }
+    .fuse  { fill: #fff; stroke: #333; stroke-width: 1.5; }
+  </style>
+
+  <rect x="0" y="0" width="1200" height="1150" fill="#ffffff"/>
+  <text x="40" y="34" class="h">pi-musicbox wiring</text>
+  <text x="250" y="34" class="sub">Off-grid build: LiFePO4 + solar, TPA3116D2 amp, PCM5102A DAC, Pi Zero 2 W. Fuse ratings are suggestions; size wire to the fuse.</text>
+
+  <!-- ===================== 1. POWER ===================== -->
+  <text x="40" y="64" class="title">1. Power (12.8 V)</text>
+
+  <!-- Solar panel -->
+  <rect x="40" y="80" width="150" height="60" class="box"/>
+  <text x="115" y="106" class="title" text-anchor="middle">Solar panel</text>
+  <text x="115" y="124" class="sub" text-anchor="middle">50–100 W</text>
+  <path d="M190 100 H260" class="pos"/>
+  <path d="M190 125 H260" class="neg"/>
+
+  <!-- Charge controller -->
+  <rect x="260" y="75" width="200" height="120" class="box"/>
+  <text x="370" y="146" class="title" text-anchor="middle">Solar charge controller</text>
+  <text x="370" y="163" class="sub" text-anchor="middle">MPPT, LiFePO4 profile (on order)</text>
+  <text x="268" y="104" class="lbl">PV+</text>
+  <text x="268" y="129" class="lbl">PV−</text>
+  <text x="352" y="188" class="lbl" text-anchor="end">BAT+</text>
+  <text x="448" y="188" class="lbl">BAT−</text>
+
+  <!-- Battery -->
+  <rect x="40" y="290" width="180" height="120" class="box"/>
+  <text x="130" y="335" class="title" text-anchor="middle">ABKpower LiFePO4</text>
+  <text x="130" y="354" class="sub" text-anchor="middle">12.8 V · 20 Ah · 256 Wh</text>
+  <text x="130" y="370" class="sub" text-anchor="middle">internal 20 A BMS</text>
+  <text x="208" y="324" class="title" text-anchor="end">+</text>
+  <text x="208" y="385" class="title" text-anchor="end">−</text>
+
+  <!-- F1 main fuse, battery + to node A -->
+  <path d="M220 320 H270" class="pos"/>
+  <rect x="270" y="313" width="40" height="14" class="fuse"/><path d="M270 320 H310" stroke="#333" stroke-width="1"/>
+  <text x="290" y="307" class="lbl" text-anchor="middle">F1 15 A</text>
+  <path d="M310 320 H485" class="pos"/>
+  <circle cx="360" cy="320" r="4" class="dot"/>
+  <circle cx="380" cy="320" r="4" class="dot"/>
+
+  <!-- F2 to controller BAT+ -->
+  <path d="M360 320 V280" class="pos"/>
+  <rect x="353" y="240" width="14" height="40" class="fuse"/><path d="M360 240 V280" stroke="#333" stroke-width="1"/>
+  <text x="346" y="258" class="lbl" text-anchor="end">F2 per controller</text>
+  <text x="346" y="272" class="sub" text-anchor="end">(e.g. 10 A)</text>
+  <path d="M360 240 V195" class="pos"/>
+
+  <!-- Shunt on battery negative -->
+  <path d="M220 380 H260" class="neg"/>
+  <rect x="260" y="372" width="60" height="16" fill="#ddd" stroke="#333" stroke-width="1.5"/>
+  <text x="290" y="364" class="lbl" text-anchor="middle">Shunt 20 A / 75 mV</text>
+  <path d="M320 380 H340 V440" class="neg"/>
+
+  <!-- GND bus -->
+  <path d="M340 440 H1060" class="neg"/>
+  <text x="700" y="458" class="sub" text-anchor="middle">System GND: everything returns through the shunt's load side. Nothing else touches battery −.</text>
+
+  <!-- controller BAT- to GND bus -->
+  <path d="M440 195 V440" class="neg"/>
+  <circle cx="440" cy="440" r="4" class="dot"/>
+
+  <!-- LVD -->
+  <rect x="485" y="282" width="200" height="76" class="box"/>
+  <text x="585" y="302" class="title" text-anchor="middle">Low-voltage disconnect</text>
+  <text x="585" y="319" class="sub" text-anchor="middle">cut ≈ 12.0 V, reconnect ≈ 13.2 V</text>
+  <text x="585" y="334" class="sub" text-anchor="middle">(or controller LOAD output,</text>
+  <text x="585" y="348" class="sub" text-anchor="middle">if thresholds &amp; rating suit)</text>
+  <path d="M585 358 V440" class="neg"/>
+  <circle cx="585" cy="440" r="4" class="dot"/>
+
+  <!-- switched + to node B -->
+  <path d="M685 320 H760" class="pos"/>
+  <circle cx="720" cy="320" r="4" class="dot"/>
+
+  <!-- Branch 1: F3 to amp -->
+  <path d="M720 320 V120 H760" class="pos"/>
+  <rect x="760" y="113" width="40" height="14" class="fuse"/><path d="M760 120 H800" stroke="#333" stroke-width="1"/>
+  <text x="780" y="107" class="lbl" text-anchor="middle">F3 5 A</text>
+  <path d="M800 120 H840" class="pos"/>
+
+  <!-- Amp -->
+  <rect x="840" y="80" width="200" height="120" class="box"/>
+  <text x="940" y="102" class="title" text-anchor="middle">TPA3116D2 amp</text>
+  <text x="1032" y="124" class="sub" text-anchor="end">4.5–26 V</text>
+  <text x="1032" y="141" class="sub" text-anchor="end">SDZ reworked, see 2.</text>
+  <text x="1032" y="158" class="sub" text-anchor="end">remove always-on LED</text>
+  <text x="848" y="124" class="lbl">VCC</text>
+  <text x="848" y="153" class="lbl">SDZ</text>
+  <text x="848" y="179" class="lbl">IN L/G/R</text>
+  <text x="1032" y="194" class="lbl" text-anchor="end">GND</text>
+  <path d="M740 149 H840" class="sig"/>
+  <text x="742" y="144" class="lbl">SDZ ← GPIO17</text>
+  <path d="M740 175 H840" class="aud"/>
+  <text x="742" y="170" class="lbl">IN ← DAC</text>
+
+  <!-- Speakers -->
+  <path d="M1040 105 H1080" class="spk"/>
+  <path d="M1040 165 H1080" class="spk"/>
+  <rect x="1080" y="85" width="90" height="40" class="box"/>
+  <text x="1125" y="110" class="lbl" text-anchor="middle">Speaker L</text>
+  <rect x="1080" y="145" width="90" height="40" class="box"/>
+  <text x="1125" y="170" class="lbl" text-anchor="middle">Speaker R</text>
+
+  <!-- Amp GND -->
+  <path d="M1040 190 H1060 V440" class="neg"/>
+
+  <!-- Branch 2: F4 to buck -->
+  <rect x="760" y="313" width="40" height="14" class="fuse"/><path d="M760 320 H800" stroke="#333" stroke-width="1"/>
+  <text x="780" y="307" class="lbl" text-anchor="middle">F4 3 A</text>
+  <path d="M800 320 H840" class="pos"/>
+  <rect x="840" y="292" width="200" height="72" class="box"/>
+  <text x="940" y="314" class="title" text-anchor="middle">12 V → 5 V buck</text>
+  <text x="940" y="331" class="sub" text-anchor="middle">≥ 3 A, non-isolated,</text>
+  <text x="940" y="346" class="sub" text-anchor="middle">low quiescent current</text>
+  <path d="M940 364 V440" class="neg"/>
+  <circle cx="940" cy="440" r="4" class="dot"/>
+  <path d="M1040 320 H1100" class="v5"/>
+  <text x="1104" y="317" class="lbl">5 V → Pi</text>
+  <text x="1104" y="332" class="sub">(PWR micro-USB</text>
+  <text x="1104" y="346" class="sub">or pin 2/4)</text>
+
+  <!-- INA226 -->
+  <path d="M262 388 V470" class="sense"/>
+  <path d="M318 388 V470" class="sense"/>
+  <path d="M380 320 V470" class="sense"/>
+  <rect x="200" y="470" width="240" height="78" class="box"/>
+  <text x="262" y="486" class="lbl" text-anchor="middle">IN−</text>
+  <text x="318" y="486" class="lbl" text-anchor="middle">IN+</text>
+  <text x="380" y="486" class="lbl" text-anchor="middle">VBUS</text>
+  <text x="320" y="508" class="title" text-anchor="middle">INA226 (I2C 0x40)</text>
+  <text x="320" y="524" class="sub" text-anchor="middle">onboard 0.1 Ω shunt removed</text>
+  <text x="320" y="539" class="sub" text-anchor="middle">SDA / SCL / 3V3 / GND → Pi (shared bus)</text>
+
+  <!-- ===================== 2. SIGNALS ===================== -->
+  <path d="M40 572 H1160" stroke="#bbb" stroke-width="1"/>
+  <text x="40" y="598" class="title">2. Pi signals (3.3 V logic)</text>
+
+  <!-- Pi -->
+  <rect x="470" y="610" width="260" height="410" rx="8" class="pi"/>
+  <text x="600" y="636" class="title" text-anchor="middle">Raspberry Pi Zero 2 W</text>
+  <text x="600" y="652" class="sub" text-anchor="middle">40-pin header (physical pin numbers)</text>
+
+  <!-- left pins -->
+  <text x="478" y="674" class="lbl">3V3 (pin 1)</text>
+  <text x="478" y="704" class="lbl">GND (pin 6)</text>
+  <text x="478" y="734" class="lbl">GPIO18 BCK (pin 12)</text>
+  <text x="478" y="764" class="lbl">GPIO19 LRCK (pin 35)</text>
+  <text x="478" y="794" class="lbl">GPIO21 DIN (pin 40)</text>
+  <text x="478" y="864" class="lbl">GPIO17 AMP_SDZ (pin 11)</text>
+  <text x="478" y="894" class="lbl">GPIO23 AMP_FAULTZ (pin 16)</text>
+  <text x="478" y="964" class="lbl">5V (pin 2)</text>
+  <text x="478" y="994" class="lbl">GND (pin 39)</text>
+
+  <!-- right pins -->
+  <text x="722" y="674" class="lbl" text-anchor="end">3V3 (pin 17)</text>
+  <text x="722" y="704" class="lbl" text-anchor="end">GND (pin 9)</text>
+  <text x="722" y="734" class="lbl" text-anchor="end">GPIO2 SDA (pin 3)</text>
+  <text x="722" y="764" class="lbl" text-anchor="end">GPIO3 SCL (pin 5)</text>
+  <text x="722" y="824" class="lbl" text-anchor="end">GPIO4 1-Wire (pin 7)</text>
+  <text x="722" y="924" class="lbl" text-anchor="end">GPIO27 BUTTON (pin 13)</text>
+  <text x="722" y="954" class="lbl" text-anchor="end">GPIO22 LED (pin 15)</text>
+  <text x="722" y="984" class="lbl" text-anchor="end">GND (pin 14)</text>
+
+  <!-- PCM5102A -->
+  <rect x="120" y="650" width="220" height="170" class="box"/>
+  <text x="130" y="674" class="title">PCM5102A DAC</text>
+  <text x="130" y="700" class="sub">Jumpers / pads:</text>
+  <text x="130" y="716" class="sub">SCK → GND</text>
+  <text x="130" y="732" class="sub">XSMT → 3V3 (unmute)</text>
+  <text x="130" y="748" class="sub">FMT, FLT, DEMP → GND</text>
+  <text x="130" y="806" class="sub">LOUT / AGND / ROUT ↓</text>
+  <text x="332" y="674" class="lbl" text-anchor="end">VIN</text>
+  <text x="332" y="704" class="lbl" text-anchor="end">GND</text>
+  <text x="332" y="734" class="lbl" text-anchor="end">BCK</text>
+  <text x="332" y="764" class="lbl" text-anchor="end">LCK</text>
+  <text x="332" y="794" class="lbl" text-anchor="end">DIN</text>
+  <path d="M340 670 H470" class="p33"/>
+  <path d="M340 700 H470" class="gnd"/>
+  <path d="M340 730 H470" class="sig"/>
+  <path d="M340 760 H470" class="sig"/>
+  <path d="M340 790 H470" class="sig"/>
+
+  <!-- DAC audio out to amp -->
+  <path d="M150 820 V960" class="aud"/>
+  <text x="60" y="980" class="lbl">→ amp IN (L / G / R),</text>
+  <text x="60" y="995" class="sub">shielded cable, keep short</text>
+
+  <!-- SDZ rework -->
+  <path d="M470 860 H340" class="sig"/>
+  <rect x="190" y="840" width="150" height="66" class="box"/>
+  <text x="265" y="857" class="lbl" text-anchor="middle">→ amp SDZ via 1 kΩ</text>
+  <text x="265" y="873" class="sub" text-anchor="middle">100 kΩ SDZ → GND</text>
+  <text x="265" y="889" class="sub" text-anchor="middle">remove board SDZ pull-up</text>
+  <text x="265" y="902" class="sub" text-anchor="middle">GPIO high = amp on</text>
+
+  <!-- FAULTZ optional -->
+  <path d="M470 890 H350" class="sig" stroke-dasharray="5 3"/>
+  <text x="355" y="885" class="sub">← amp FAULTZ (opt.)</text>
+
+  <!-- 5V / GND from buck -->
+  <path d="M470 960 H380" class="v5"/>
+  <text x="376" y="964" class="lbl" text-anchor="end">5 V ← buck</text>
+  <path d="M470 990 H380" class="gnd"/>
+  <text x="376" y="994" class="lbl" text-anchor="end">GND ← buck −</text>
+
+  <!-- I2C to DS3231 (+ shared to INA226) -->
+  <path d="M730 670 H880" class="p33"/>
+  <path d="M730 700 H880" class="gnd"/>
+  <path d="M730 730 H880" class="i2c"/>
+  <path d="M730 760 H880" class="i2c"/>
+  <circle cx="800" cy="670" r="3.5" class="dot"/>
+  <circle cx="800" cy="700" r="3.5" class="dot"/>
+  <circle cx="800" cy="730" r="3.5" class="dot"/>
+  <circle cx="800" cy="760" r="3.5" class="dot"/>
+  <text x="800" y="657" class="sub" text-anchor="middle">also → INA226</text>
+  <rect x="880" y="645" width="200" height="130" class="box"/>
+  <text x="890" y="674" class="lbl">VCC</text>
+  <text x="890" y="704" class="lbl">GND</text>
+  <text x="890" y="734" class="lbl">SDA</text>
+  <text x="890" y="764" class="lbl">SCL</text>
+  <text x="1070" y="674" class="title" text-anchor="end">DS3231 RTC</text>
+  <text x="1070" y="692" class="sub" text-anchor="end">I2C 0x68</text>
+  <text x="1070" y="708" class="sub" text-anchor="end">coin cell fitted</text>
+
+  <!-- DS18B20 -->
+  <path d="M730 820 H900" class="sig"/>
+  <path d="M800 850 H900" class="p33"/>
+  <text x="796" y="854" class="lbl" text-anchor="end">3V3</text>
+  <path d="M800 872 H900" class="gnd"/>
+  <text x="796" y="876" class="lbl" text-anchor="end">GND</text>
+  <circle cx="830" cy="820" r="3.5" class="dot"/>
+  <circle cx="830" cy="850" r="3.5" class="dot"/>
+  <rect x="824" y="826" width="12" height="18" fill="#fff" stroke="#333" stroke-width="1.3"/>
+  <text x="842" y="839" class="sub">4.7 kΩ</text>
+  <rect x="900" y="800" width="180" height="80" class="box"/>
+  <text x="908" y="824" class="lbl">DQ</text>
+  <text x="908" y="854" class="lbl">VDD</text>
+  <text x="908" y="876" class="lbl">GND</text>
+  <text x="1072" y="824" class="title" text-anchor="end">DS18B20 probe</text>
+  <text x="1072" y="842" class="sub" text-anchor="end">waterproof, 1-Wire</text>
+  <text x="1072" y="858" class="sub" text-anchor="end">taped to battery</text>
+
+  <!-- Button + LED -->
+  <path d="M730 920 H900" class="sig"/>
+  <rect x="900" y="906" width="180" height="28" class="box"/>
+  <text x="990" y="924" class="lbl" text-anchor="middle">Button → GND (internal pull-up)</text>
+  <path d="M730 950 H900" class="sig"/>
+  <rect x="900" y="938" width="180" height="28" class="box"/>
+  <text x="990" y="956" class="lbl" text-anchor="middle">330 Ω → LED → GND</text>
+  <path d="M730 980 H800" class="gnd"/>
+  <text x="806" y="984" class="lbl">GND for button &amp; LED</text>
+
+  <!-- Notes -->
+  <path d="M40 1040 H1160" stroke="#bbb" stroke-width="1"/>
+  <text x="40" y="1064" class="title">Notes</text>
+  <text x="40" y="1084" class="lbl">• The buck converter must be non-isolated, so the Pi, DAC and amp share one ground, referenced at the shunt's load side. Charging current also passes the shunt, so the INA226 sees net in/out.</text>
+  <text x="40" y="1102" class="lbl">• INA226 polarity: IN+ on the load side, IN− on the battery side → discharge reads positive. The software can flip the sign if wired the other way.</text>
+  <text x="40" y="1120" class="lbl">• The amp stays off unless the Pi drives GPIO17 high (100 kΩ pull-down on SDZ). Never connect a GPIO to SDZ while the board's pull-up to 12 V is still in place.</text>
+  <text x="40" y="1138" class="lbl">• Colours: red = +12 V / 3V3, black = GND, orange = 5 V, blue = GPIO, green = I2C, purple = audio, dashed grey = sense wires (thin; a small inline fuse on VBUS is good practice).</text>
+</svg>

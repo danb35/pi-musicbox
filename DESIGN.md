@@ -80,9 +80,35 @@ at negligible cost.
 | 12 V → 5 V buck converter | ≥3 A, low quiescent current, for the Pi |
 | Amp power switch | The TPA3116D2's `SDZ` shutdown pin, driven directly from a GPIO after a small rework; P-MOSFET high-side switch as a fallback (§9.2) |
 | Battery monitor | **INA226** module on I2C + external **20 A / 75 mV** shunt (3.75 mΩ, ±21.8 A range) on the battery negative (§9.3). Not the module's onboard 0.1 Ω shunt, which saturates at 0.82 A |
+| DS18B20 waterproof probe | Battery temperature on 1-Wire (GPIO4), taped to the battery (§9.5) |
+| Fuses (blade or ANL holders) | F1 15 A at battery +, F2 per controller, F3 5 A amp, F4 3 A buck |
+| Low-voltage disconnect | ≈12.0 V cut / ≈13.2 V reconnect, or the controller's LOAD output if suitable (§9.4) |
 | Optional: momentary button, LED | Play/stop, force hotspot, status (§7.7) |
 
 ### 3.1 Wiring
+
+![Wiring diagram](docs/wiring.svg)
+
+[`docs/wiring.svg`](docs/wiring.svg) shows both halves: the 12.8 V power
+wiring (fuses, LVD, shunt, buck, amp) and the Pi's signal wiring. The tables
+below are the authoritative pin list.
+
+**GPIO allocation** (physical pin in brackets):
+
+| Function | GPIO | Notes |
+|---|---|---|
+| I2C SDA / SCL | 2 [3] / 3 [5] | DS3231 (0x68) + INA226 (0x40) |
+| 1-Wire | 4 [7] | DS18B20; 4.7 kΩ pull-up to 3V3 |
+| Amp `SDZ` | 17 [11] | High = amp on; 100 kΩ pull-down on the amp side |
+| I2S BCK / LRCK / DIN | 18 [12] / 19 [35] / 21 [40] | PCM5102A |
+| Status LED | 22 [15] | Through 330 Ω to GND |
+| Amp `FAULTZ` (optional) | 23 [16] | Open-drain from amp; internal pull-up |
+| Button | 27 [13] | To GND; internal pull-up |
+| 3V3 | [1], [17] | DAC, RTC, INA226, DS18B20 |
+| 5 V in | [2] or PWR micro-USB | From the buck converter |
+
+Free for later: GPIO 5, 6, 12, 13, 16, 20, 24, 25, 26 (GPIO 14/15 UART kept
+free for a debug console).
 
 **PCM5102A** (typical purple/red breakout):
 
@@ -98,6 +124,18 @@ at negligible cost.
 | FMT, FLT, DEMP | Low (defaults) |
 
 **DS3231:** VCC→3.3 V, GND→GND, SDA→GPIO2 (pin 3), SCL→GPIO3 (pin 5).
+
+**DS18B20:** VDD→3.3 V, GND→GND, DQ→GPIO4 (pin 7), with a 4.7 kΩ resistor
+from DQ to 3.3 V. Use the waterproof (stainless-sleeve) version and tape or
+strap it to the battery case. Readable at
+`/sys/bus/w1/devices/28-*/temperature` (millidegrees C); no Go library
+needed.
+
+**Grounds and fuses:** every negative (controller BAT−, LVD, amp, buck)
+returns to the **load side of the shunt**; only the shunt touches battery −.
+The buck must be non-isolated, so the Pi, DAC and amp share that ground.
+Fuse each branch from the battery + side as in the diagram, and size wire to
+its fuse.
 
 **Amp switch:** GPIO17 (pin 11, configurable) → 1 kΩ → TPA3116D2 `SDZ`,
 with the board's `SDZ` pull-up removed and a 100 kΩ pull-down added (§9.2).
@@ -125,7 +163,10 @@ dtparam=audio=off
 dtoverlay=hifiberry-dac
 dtparam=i2c_arm=on
 dtoverlay=i2c-rtc,ds3231
-gpio=17=op,dl            # amp switch: output, driven low (off) from firmware boot
+gpio=17=op,dl            # amp SDZ: output, driven low (off) from firmware boot
+gpio=22=op,dl            # status LED off until musicboxd starts
+gpio=23,27=ip,pu         # amp FAULTZ and button: inputs with pull-ups
+dtoverlay=w1-gpio        # 1-Wire on GPIO4 (default) for the DS18B20
 dtparam=act_led_trigger=none
 dtparam=act_led_activelow=on   # ACT LED off (Zero 2 W); saves a little, less glow at night
 ```
@@ -572,7 +613,7 @@ Pluggable `power.Monitor` interface:
 
 | Monitor | Gives | Notes |
 |---|---|---|
-| **INA226 (I2C)** — default | Pack voltage, current in/out, energy | SoC by coulomb counting (below) |
+| **INA226 (I2C)** — default | Pack voltage, current in/out, energy | SoC by coulomb counting (below); battery temperature comes separately from the DS18B20 |
 | **BMS over BLE** — public-release extra | SoC, cell voltages, temperature, BMS state | Not applicable to the ABKpower battery. For other batteries with BLE and a known protocol (many use JBD or similar). Reads every ~60 s on the shared Wi-Fi/BT radio are fine |
 | **None** | Nothing | Battery features hidden; schedules run as configured |
 
@@ -652,9 +693,15 @@ over-charge, over-discharge, short-circuit and over-heat protection, but
 operating range, not a charging range. So treat this battery as having no
 cold-charge protection, and revisit if the display ever moves somewhere
 colder. Options then: a
-charge controller with a battery temperature sensor, a self-heating battery,
-or a DS18B20 probe (1-Wire on a spare GPIO) so musicboxd can at least report
-battery temperature.
+charge controller with a battery temperature sensor, or a self-heating
+battery.
+
+The **DS18B20 probe** on the battery (§3.1) is fitted regardless. musicboxd
+shows battery temperature on the Power page and logs it with the battery
+history. It can't prevent cold charging (that has to be hardware), but it
+can warn: "Battery below 0 °C while charging" if it ever happens, and "Battery
+hot" above ~50 °C (the BMS's over-heat protection is the hard limit; an
+enclosure in direct sun can get there).
 
 For a public release, this section becomes a documented requirement for
 anyone deploying where it freezes.
@@ -738,7 +785,7 @@ internal/scheduler/     schedule model, solar resolution, reconciler
 internal/mpd/           MPD client wrapper + idle watcher
 internal/netwatch/      NetworkManager integration, hotspot logic
 internal/outputs/       output discovery, mpd.conf templating, BlueZ
-internal/power/         amp GPIO, Monitor interface (ina226, none), SoC estimator, battery policy
+internal/power/         amp GPIO, Monitor interface (ina226, none), DS18B20, SoC estimator, battery policy
 internal/system/        hostname, timezone, clock, reboot
 internal/store/         SQLite schema + migrations
 web/                    Svelte SPA
@@ -788,6 +835,7 @@ DESIGN.md
 | 2026-11-29 | Off-grid: LiFePO4 + solar powers Pi and amp → amp switched by GPIO with playback, battery monitor + low-battery policy, clean shutdown before BMS cutoff |
 | 2026-11-29 | Amp is a TPA3116D2 board on the battery directly → switched via `SDZ` (reworked to default-off pull-down), not by cutting its supply |
 | 2026-11-29 | Battery has an internal BMS (no Daly) → INA226 shunt monitor is the primary battery monitor; BLE BMS reading only as a possible later addition |
+| 2026-11-29 | Wiring diagram in `docs/wiring.svg`; DS18B20 battery-temperature probe fitted on GPIO4; fused branches; single ground at the shunt load side |
 | 2026-11-29 | Battery is ABKpower 12 V 20 Ah (~205 Wh usable, 20 A BMS, no data port, no low-temp charge cutoff listed); no freezing expected, so no cold-charge hardware; INA226 with 20 A / 75 mV external shunt; re-anchor voltage defaults to 14.0 V until the controller's values are known |
 
 ## 16. Open questions
