@@ -75,7 +75,7 @@ at negligible cost.
 | PCM5102A I2S DAC module | Line-level output only — needs an amplifier |
 | DS3231 RTC module | **Required.** I2C on GPIO2/3 (no conflict with I2S) |
 | Amplifier + outdoor speakers | **TPA3116D2** class-D board, 4.5–26 V, running directly from the 12.8 V battery (no converter); line level from the DAC |
-| LiFePO4 battery (internal BMS) | **ABK Power 12 V 20 Ah** (12.8 V nominal, ~256 Wh). No known data port (§9.3). Not expected to see freezing temperatures (§9.5) |
+| LiFePO4 battery (internal BMS) | **ABKpower 12 V 20 Ah** (12.8 V, 256 Wh): 20 A BMS, 75 A peak, M5 terminals, IP65, 7.17 × 3.03 × 6.69 in, 5 lb. No Bluetooth or data port (§9.3). No low-temperature charge protection listed (§9.5) |
 | Solar panel + charge controller | MPPT with LiFePO4 profile |
 | 12 V → 5 V buck converter | ≥3 A, low quiescent current, for the Pi |
 | Amp power switch | The TPA3116D2's `SDZ` shutdown pin, driven directly from a GPIO after a small rework; P-MOSFET high-side switch as a fallback (§9.2) |
@@ -115,8 +115,8 @@ passages, the Pi adds ~0.1 A, and charging from a 50–100 W panel is up to
 ~7 A. A 20 A / 75 mV shunt covers all of that with margin and keeps
 resolution fine (~0.7 mA per bit with the INA226's 2.5 µV LSB). Remove or
 bypass the module's onboard 0.1 Ω shunt (R100) and wire the external one to
-IN+/IN−. The 20 Ah battery's BMS limit (typically ~20 A) is the hard ceiling
-anyway.
+IN+/IN−. The battery's 20 A BMS limit is the hard ceiling anyway; normal
+loads here stay well under half of it.
 
 ### 3.2 `/boot/firmware/config.txt`
 
@@ -562,18 +562,18 @@ own connection chimes, and isn't needed here.
 
 ### 9.3 Battery monitoring
 
-The battery has an internal BMS whose external monitoring (if any) is
-unknown. Many drop-in LiFePO4 batteries expose data only over **Bluetooth LE**
-to a phone app; few have a wired port. So the design doesn't depend on the
-BMS: the primary monitor is an **INA226 shunt monitor** that the Pi reads
-directly.
+The ABKpower battery's internal BMS has **no Bluetooth, app, or data port**
+(none listed by the manufacturer), so the Pi can't ask the battery anything.
+The monitor is an **INA226 shunt monitor** that the Pi reads directly. Other
+batteries that do expose BMS data (often over Bluetooth LE) could be
+supported later through the same interface.
 
 Pluggable `power.Monitor` interface:
 
 | Monitor | Gives | Notes |
 |---|---|---|
 | **INA226 (I2C)** — default | Pack voltage, current in/out, energy | SoC by coulomb counting (below) |
-| **BMS over BLE** — maybe later | SoC, cell voltages, temperature, BMS state | Only if the battery turns out to have BLE *and* its protocol is known (many use JBD or similar). Reads every ~60 s on the shared Wi-Fi/BT radio are fine |
+| **BMS over BLE** — public-release extra | SoC, cell voltages, temperature, BMS state | Not applicable to the ABKpower battery. For other batteries with BLE and a known protocol (many use JBD or similar). Reads every ~60 s on the shared Wi-Fi/BT radio are fine |
 | **None** | Nothing | Battery features hidden; schedules run as configured |
 
 **Why not voltage alone:** LiFePO4's voltage curve is nearly flat from ~90%
@@ -646,9 +646,12 @@ LiFePO4 **must not be charged below 0 °C**; doing so plates lithium and
 permanently damages the cells.
 
 **This deployment:** the battery isn't expected to see freezing
-temperatures, so no extra hardware is planned. Whether the ABK battery's
-internal BMS has low-temperature charge cutoff is unknown, so it's worth
-keeping in mind if the display ever moves somewhere colder. Options then: a
+temperatures, so no extra hardware is planned. The ABKpower BMS lists
+over-charge, over-discharge, short-circuit and over-heat protection, but
+**not** low-temperature charge cutoff. Its quoted −4 °F to 140 °F range is an
+operating range, not a charging range. So treat this battery as having no
+cold-charge protection, and revisit if the display ever moves somewhere
+colder. Options then: a
 charge controller with a battery temperature sensor, a self-heating battery,
 or a DS18B20 probe (1-Wire on a spare GPIO) so musicboxd can at least report
 battery temperature.
@@ -762,7 +765,8 @@ DESIGN.md
    hostname changes.
 4. **Power:** INA226 monitor, coulomb-counting SoC with full-charge
    re-anchor and voltage floor, low-battery policy, clean shutdown, Power page
-   with history. BLE BMS reader only if the battery turns out to support it.
+   with history. (A BLE BMS reader is a later public-release extra; the
+   ABKpower battery has no data link.)
 5. **Outputs:** output selection, test sound, Bluetooth, DAC overlay picker.
 6. **Hardening:** PIN, quiet hours, read-only root option, physical button/LED.
 7. **Release:** `.deb` + one-line installer for existing Pi OS Lite; prebuilt
@@ -784,14 +788,11 @@ DESIGN.md
 | 2026-11-29 | Off-grid: LiFePO4 + solar powers Pi and amp → amp switched by GPIO with playback, battery monitor + low-battery policy, clean shutdown before BMS cutoff |
 | 2026-11-29 | Amp is a TPA3116D2 board on the battery directly → switched via `SDZ` (reworked to default-off pull-down), not by cutting its supply |
 | 2026-11-29 | Battery has an internal BMS (no Daly) → INA226 shunt monitor is the primary battery monitor; BLE BMS reading only as a possible later addition |
-| 2026-11-29 | Battery is ABK Power 12 V 20 Ah (~205 Wh usable); no freezing expected, so no cold-charge hardware; INA226 with 20 A / 75 mV external shunt; re-anchor voltage defaults to 14.0 V until the controller's values are known |
+| 2026-11-29 | Battery is ABKpower 12 V 20 Ah (~205 Wh usable, 20 A BMS, no data port, no low-temp charge cutoff listed); no freezing expected, so no cold-charge hardware; INA226 with 20 A / 75 mV external shunt; re-anchor voltage defaults to 14.0 V until the controller's values are known |
 
 ## 16. Open questions
 
 - Confirm `suncalc` accuracy against NOAA values at the deployment latitude.
-- Battery (ABK Power 12 V 20 Ah, no model number found): does it offer
-  Bluetooth monitoring (§9.3)? Low-temperature charge cutoff only matters if
-  it's ever used below freezing (§9.5).
 - Charge controller (on order): model, and its absorption/float voltages.
   Set the SoC re-anchor voltage from these when it arrives (§9.3).
 - Amplifier (TPA3116D2): can the `SDZ` pull-up be reworked, are
