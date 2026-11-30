@@ -184,6 +184,15 @@ func (r *Reconciler) step(ctx context.Context, now time.Time) time.Time {
 	if r.override != nil && !r.override.active(now) {
 		r.override = nil
 	}
+	if r.override != nil && r.override.Until.IsZero() {
+		// The override was set with no window edge in view (next show more
+		// than a day away). The horizon reaches at least a day ahead and we
+		// run at least every MaxSleep, so the first edge to appear is the
+		// next one after the override began (#13).
+		in := r.input(now)
+		in.Override = nil
+		r.override.Until = Evaluate(in).NextWindowEdge
+	}
 	if c := r.current; c != nil && !isPlaying {
 		// It stopped without us: end of playlist, a playback error, or
 		// another client. Don't fight it; that window (or the manual

@@ -424,6 +424,11 @@ Global settings that affect all schedules:
   scheduled transition. The home screen says so plainly:
   "Playing manually — schedule resumes at 4:12 PM."
 - A "Resume schedule" button clears the override immediately.
+- "Next scheduled transition" means the next window start or stop, however
+  far away. Quiet-hours edges don't count, because quiet hours only
+  suppress schedules. If the next show is beyond the scheduler's
+  yesterday–tomorrow horizon, the override's end is filled in as soon as
+  the show comes into view.
 
 ### 6.5 Location and clock
 

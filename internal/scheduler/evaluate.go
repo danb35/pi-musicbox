@@ -38,8 +38,12 @@ type State struct {
 	// Next is the earliest instant after Now at which the desired state may
 	// change. Zero if nothing is known within the evaluated horizon; the
 	// caller re-evaluates periodically anyway (§6.2).
-	Next     time.Time
-	Warnings []Warning
+	Next time.Time
+	// NextWindowEdge is the next window start or stop after Now (not a
+	// quiet-hours edge): the "next scheduled transition" a manual override
+	// lasts until (§6.4). Zero if none within the evaluated horizon.
+	NextWindowEdge time.Time
+	Warnings       []Warning
 }
 
 // Override is a manual Play or Stop (§6.4). It holds until Until, which is
@@ -53,11 +57,14 @@ func (o *Override) active(now time.Time) bool {
 	return o != nil && (o.Until.IsZero() || now.Before(o.Until))
 }
 
-// NewOverride returns a manual override that lasts until the next
-// scheduled transition after in.Now, ignoring any existing override.
+// NewOverride returns a manual override that lasts until the next window
+// start or stop after in.Now, ignoring any existing override. Quiet-hours
+// edges don't count: quiet hours only suppress schedules. If no window edge
+// is within the horizon yet, Until is zero; the reconciler fills it in
+// once one comes into view (see Reconciler.step).
 func NewOverride(playing bool, in Input) Override {
 	in.Override = nil
-	return Override{Playing: playing, Until: Evaluate(in).Next}
+	return Override{Playing: playing, Until: Evaluate(in).NextWindowEdge}
 }
 
 // Evaluate computes the desired state at in.Now (§6.2 steps 1–2).
@@ -80,19 +87,20 @@ func Evaluate(in Input) State {
 	}
 
 	// Next transition: any window edge or quiet-hours edge after now.
-	next := func(t time.Time) {
-		if t.After(now) && (st.Next.IsZero() || t.Before(st.Next)) {
-			st.Next = t
+	earliest := func(dst *time.Time, t time.Time) {
+		if t.After(now) && (dst.IsZero() || t.Before(*dst)) {
+			*dst = t
 		}
 	}
 	for _, w := range all {
-		next(w.Start)
-		next(w.Stop)
+		earliest(&st.NextWindowEdge, w.Start)
+		earliest(&st.NextWindowEdge, w.Stop)
 	}
+	st.Next = st.NextWindowEdge
 	if q := in.QuietHours; q != nil && q.From != q.To {
 		for i := 0; i <= 1; i++ {
-			next(today.AddDays(i).At(q.From, tz))
-			next(today.AddDays(i).At(q.To, tz))
+			earliest(&st.Next, today.AddDays(i).At(q.From, tz))
+			earliest(&st.Next, today.AddDays(i).At(q.To, tz))
 		}
 	}
 

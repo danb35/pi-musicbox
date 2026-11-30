@@ -271,3 +271,42 @@ func TestReconcileDoesNotAdoptOtherPlayback(t *testing.T) {
 		t.Errorf("played %+v", h.p.plays[0])
 	}
 }
+
+func TestReconcileOverrideEndsAtShowDaysAway(t *testing.T) {
+	s := show()
+	s.DateRange = &DateRange{MonthDay{12, 4}, MonthDay{1, 6}} // day is Dec 1
+	h := newHarness(t, s)
+	h.at(day, 12, 0)
+	h.r.Stop() // manual Stop with the next show three days away
+	h.at(day, 12, 1)
+	if o := h.r.override; o == nil || !o.Until.IsZero() {
+		t.Fatalf("override %+v, want open-ended for now", o)
+	}
+	h.at(day.AddDays(2), 23, 0) // show (Dec 4 17:00) now within the horizon
+	want := day.AddDays(3).At(ClockTime{17, 0}, h.loc.TZ)
+	if o := h.r.override; o == nil || !o.Until.Equal(want) {
+		t.Fatalf("override %+v, want until %v", o, want)
+	}
+	h.at(day.AddDays(3), 17, 0)
+	if h.r.State().Reason != ReasonSchedule || len(h.p.plays) != 1 {
+		t.Errorf("show didn't start after manual Stop: %+v, plays %d", h.r.State(), len(h.p.plays))
+	}
+}
+
+func TestReconcileManualPlayIgnoresQuietHours(t *testing.T) {
+	h := newHarness(t, show()) // 17:00–21:00 daily
+	h.r.SetConfig(Config{Schedules: []Schedule{show()}, Location: h.loc,
+		QuietHours: &QuietHours{From: ClockTime{22, 0}, To: ClockTime{7, 0}}})
+	h.at(day, 21, 30)
+	h.r.Play(PlayRequest{Playlist: "Test"})
+	h.at(day, 21, 30)
+	want := day.AddDays(1).At(ClockTime{17, 0}, h.loc.TZ)
+	if o := h.r.override; o == nil || !o.Until.Equal(want) {
+		t.Fatalf("override %+v, want until tomorrow's show %v (not quiet-hours start)", o, want)
+	}
+	h.at(day, 22, 30)
+	h.wantCalls(1, 0) // still playing through quiet hours
+	if st := h.r.State(); st.Reason != ReasonManual || !st.Playing {
+		t.Errorf("state %+v", st)
+	}
+}
