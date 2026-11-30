@@ -367,6 +367,9 @@ func (n *NM) EnsureHotspot(ctx context.Context, h HotspotConfig) error {
 		"wifi-sec.proto", "rsn",
 		"wifi-sec.pairwise", "ccmp",
 		"wifi-sec.group", "ccmp",
+		// brcmfmac's AP mode fails WPA2 handshakes with protected
+		// management frames enabled (#16).
+		"wifi-sec.pmf", "disable",
 		"wifi-sec.psk", h.PSK,
 	}
 	if _, err := n.ssidOf(ctx, HotspotConnection); err == nil {
@@ -396,11 +399,21 @@ func (n *NM) TryKnown(ctx context.Context, timeout time.Duration) bool {
 	return err == nil && st.Mode == ModeClient
 }
 
-// HotspotClients counts devices associated with the hotspot.
+// HotspotClients counts devices that have joined the hotspot. Stations
+// that are only trying (e.g. a phone retrying a wrong password) aren't
+// authorized and don't count; otherwise they'd keep the box on the
+// hotspot forever.
 func (n *NM) HotspotClients(ctx context.Context) (int, error) {
 	out, err := n.Run(ctx, n.IW, "dev", n.Iface, "station", "dump")
 	if err != nil {
 		return 0, err
 	}
-	return strings.Count(string(out), "Station "), nil
+	count := 0
+	for _, l := range strings.Split(string(out), "\n") {
+		k, v, ok := strings.Cut(strings.TrimSpace(l), ":")
+		if ok && k == "authorized" && strings.TrimSpace(v) == "yes" {
+			count++
+		}
+	}
+	return count, nil
 }

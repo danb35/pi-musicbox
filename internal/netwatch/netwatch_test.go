@@ -276,3 +276,41 @@ func TestWatcherPauseAndForce(t *testing.T) {
 		t.Error("forced hotspot didn't start")
 	}
 }
+
+func TestHotspotClientsCountsOnlyAuthorized(t *testing.T) {
+	dump := "Station aa:bb (on wlan0)\n\tinactive time:\t10 ms\n\tauthorized:\tno\n\tassociated:\tyes\n" +
+		"Station cc:dd (on wlan0)\n\tauthorized:\tyes\n\tassociated:\tyes\n"
+	f := &fakeNmcli{answers: map[string]string{"station dump": dump}}
+	n := &NM{Iface: "wlan0", Run: f.run, IW: "iw"}
+	if c, err := n.HotspotClients(context.Background()); err != nil || c != 1 {
+		t.Errorf("clients %d %v, want 1 (the unauthorized one is still trying)", c, err)
+	}
+}
+
+func TestEnsureHotspotDisablesPMF(t *testing.T) {
+	f := &fakeNmcli{}
+	n := &NM{Iface: "wlan0", Run: f.run}
+	n.EnsureHotspot(context.Background(), HotspotConfig{SSID: "MusicBox-5978", PSK: "musicbox"})
+	if !f.called("wifi-sec.pmf disable") {
+		t.Errorf("calls %q", f.calls)
+	}
+}
+
+func TestWatcherLetsOutsideReconnectFinish(t *testing.T) {
+	d := &fakeDriver{mode: ModeClient, known: 1}
+	w := newWatcher(d)
+	w.step(context.Background(), t0)
+	w.ForceHotspot()
+	w.step(context.Background(), t0.Add(time.Minute)) // hotspot up
+	// Eight minutes later something else brings the home network up; NM
+	// is still connecting at the next tick.
+	d.mode = ModeConnecting
+	w.step(context.Background(), t0.Add(9*time.Minute))
+	if d.started != 1 {
+		t.Fatalf("hotspot restarted over an outside reconnect (started %d)", d.started)
+	}
+	w.step(context.Background(), t0.Add(9*time.Minute+LinkLossGrace))
+	if d.started != 2 {
+		t.Error("didn't fall back once the reconnect had its full grace period")
+	}
+}

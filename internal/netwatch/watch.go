@@ -127,6 +127,12 @@ func (w *Watcher) step(ctx context.Context, now time.Time) {
 		w.lastOnline = now
 	}
 	if st.Mode != ModeHotspot {
+		if !w.hotspotSince.IsZero() && st.Mode != ModeClient {
+			// Just left the hotspot by other means (e.g. NM or someone
+			// bringing a network up): give that attempt the full grace
+			// period instead of measuring from before the hotspot.
+			w.lastOnline = now
+		}
 		w.hotspotSince = time.Time{}
 	} else if w.hotspotSince.IsZero() {
 		w.hotspotSince = now
