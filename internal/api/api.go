@@ -87,6 +87,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /api/schedules", s.schedules)
 	m.HandleFunc("POST /api/schedules", s.createSchedule)
 	m.HandleFunc("GET /api/schedules/preview", s.preview)
+	m.HandleFunc("POST /api/schedules/preview", s.previewDraft)
 	m.HandleFunc("GET /api/schedules/{id}", s.schedule)
 	m.HandleFunc("PUT /api/schedules/{id}", s.updateSchedule)
 	m.HandleFunc("DELETE /api/schedules/{id}", s.deleteSchedule)

@@ -12,7 +12,7 @@ step() { printf '\n== %s\n' "$*"; }
 
 step "Packages"
 apt-get update
-apt-get install -y --no-install-recommends mpd mpc util-linux-extra i2c-tools
+apt-get install -y --no-install-recommends mpd mpc util-linux-extra i2c-tools caddy
 # fake-hwclock fights the DS3231 (DESIGN.md §3.2).
 apt-get purge -y fake-hwclock || true
 
@@ -64,6 +64,16 @@ install -d -m 0755 /etc/musicbox
 	install -m 0644 "$here/schedules.example.json" /etc/musicbox/schedules.json
 install -m 0644 "$here/packaging/systemd/musicboxd.service" /etc/systemd/system/
 
+step "Web UI"
+rm -rf /usr/share/musicbox/web
+install -d -m 0755 /usr/share/musicbox
+cp -R "$here/web" /usr/share/musicbox/web
+chmod -R a+rX /usr/share/musicbox/web
+[ -e /etc/caddy/Caddyfile.orig ] || cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.orig 2>/dev/null || true
+install -m 0644 "$here/packaging/caddy/Caddyfile" /etc/caddy/Caddyfile
+# Caddy reaches musicboxd's socket through the musicbox group.
+usermod -a -G musicbox caddy
+
 step "Services"
 systemctl daemon-reload
 udevadm control --reload
@@ -74,11 +84,14 @@ systemctl restart systemd-journald
 systemctl stop mpd.service mpd.socket
 systemctl start mpd.socket mpd.service
 systemctl restart musicboxd.service
+systemctl enable caddy.service
+systemctl restart caddy.service
 
 step "Done"
 echo "Schedules and settings live in /data/musicbox/musicbox.db. On first start musicboxd"
 echo "imports /etc/musicbox/schedules.json if present; after that, edit them in the web UI."
 echo "Logs:   journalctl -u musicboxd -f"
+echo "Open:   http://$(hostname).local/"
 if [ "${reboot_needed:-}" ]; then
 	echo
 	echo "config.txt changed (backup: $CONFIG.pre-musicbox). Reboot to enable the DAC, RTC and pins: sudo reboot"

@@ -459,7 +459,10 @@ Global settings that affect all schedules:
 
 ### 6.5 Location and clock
 
-- Location (lat/lon) is required for solar triggers. Set via **city search**
+- Location (lat/lon) is required for solar triggers. Phase 2 has manual
+  lat/lon plus a time-zone picker (with "use this phone's time zone"); the
+  city search below is still to do.
+- Set via **city search**
   against a bundled GeoNames `cities15000` extract (~2 MB, embedded), with
   manual lat/lon as fallback. Browser geolocation is not available over plain
   HTTP.
@@ -483,6 +486,13 @@ Global settings that affect all schedules:
 - Every schedule shows what it will **actually do**, in real times.
 - Confirm only destructive actions.
 - Static Svelte SPA served by Caddy; live updates over SSE.
+- **Implemented (Phase 2)** in `web/` with Svelte 5 + Vite. Routing is
+  hash-based (`#/schedules/3`), so the server needs no route knowledge;
+  Caddy still falls back to `index.html`. Times are always shown in the
+  music box's time zone, not the phone's. Light and dark follow the phone.
+  Built with Node in Docker (`make web`, image pinned to
+  `node:24.22.3-alpine`), so a release needs only Go and Docker; the build
+  output is about 100 KB of JS (35 KB gzipped).
 
 ### 7.2 Home
 
@@ -501,7 +511,8 @@ Global settings that affect all schedules:
 
 ### 7.4 Playlists
 
-- Create / rename / delete; add songs via checkboxes; drag to reorder.
+- Create / rename / delete; add songs via checkboxes; drag to reorder
+  (desktop), with ↑/↓ buttons for touch screens.
 - Stored as MPD stored playlists (m3u in `/data/playlists`) — portable and
   inspectable.
 
@@ -512,7 +523,9 @@ Global settings that affect all schedules:
   *Stop* **[after ▾] [4 hours ▾]**
   *Between* **[Nov 25] and [Jan 6]** *on* **[every day ▾]**
   *Play* **[Holiday Mix ▾]** *shuffled* ☑ *volume* ━━●━━
-- **7-day preview** with concrete times beneath the builder.
+- **7-day preview** with concrete times beneath the builder. It updates
+  as the form changes, through `POST /api/schedules/preview` on the
+  unsaved schedule.
 - Enable/disable toggle per schedule; "Run now" to test.
 
 ### 7.6 Settings
@@ -942,6 +955,7 @@ DESIGN.md
 | 2026-11-30 | Amp switch on GPIO17 via the GPIO character device (go-gpiocdev), following MPD playback with 1.5 s lead and 30 s hold; released as input with pull-down on exit, plus `pinctrl` in `ExecStopPost`. OS setup is a re-runnable `install-pi.sh` from a `make dist` tarball; RTC handled by a udev-triggered `hwclock --hctosys` and an hourly NTP-gated `--systohc` |
 | 2026-11-30 | Phase 2 store: SQLite at `/data/musicbox/musicbox.db`, schedules as JSON documents; location may be unset (solar schedules then skipped with a warning) |
 | 2026-11-30 | Phase 2 API on a unix socket (group `musicbox`, Caddy joins it); SSE carries full status snapshots; playlist renames follow into schedules, deletes of in-use playlists refused |
+| 2026-11-30 | Phase 2 UI: Svelte 5 SPA with hash routing, built in Docker; Caddy 2.6 (Debian 13) serves it and proxies `/api` to the unix socket. City search for location deferred: lat/lon + time zone picker for now |
 | 2026-11-29 | Battery is ABKpower 12 V 20 Ah (~205 Wh usable, 20 A BMS, no data port, no low-temp charge cutoff listed); no freezing expected, so no cold-charge hardware; INA226 shunt (see 11-30 entry); re-anchor voltage defaults to 14.0 V until the controller's values are known |
 
 ## 16. Open questions

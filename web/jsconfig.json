@@ -1,0 +1,11 @@
+{
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "target": "es2020",
+    "checkJs": false,
+    "strict": false,
+    "types": ["svelte"]
+  },
+  "include": ["src/**/*.js", "src/**/*.svelte"]
+}
