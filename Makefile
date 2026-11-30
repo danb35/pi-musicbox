@@ -18,7 +18,7 @@ dist: test
 	cp -R packaging $(OUT)/
 	mv $(OUT)/packaging/install-pi.sh $(OUT)/
 	cp cmd/musicbox-schedule/example.json $(OUT)/schedules.example.json
-	COPYFILE_DISABLE=1 tar -C dist -czf dist/pi-musicbox-arm64.tar.gz pi-musicbox
+	COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -C dist -czf dist/pi-musicbox-arm64.tar.gz pi-musicbox
 	@echo dist/pi-musicbox-arm64.tar.gz
 
 clean:
