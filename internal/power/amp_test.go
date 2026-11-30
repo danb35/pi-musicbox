@@ -1,0 +1,144 @@
+package power
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"sync"
+	"testing"
+	"time"
+
+	"forgejo.familybrown.org/dan/pi-musicbox/internal/scheduler"
+)
+
+type fakeSwitch struct {
+	mu  sync.Mutex
+	log []bool
+}
+
+func (s *fakeSwitch) Set(on bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.log = append(s.log, on)
+	return nil
+}
+
+type fakePlayer struct {
+	mu      sync.Mutex
+	playing bool
+	sw      *fakeSwitch
+	ampAtOp []bool // amp state seen by each Play
+}
+
+func (p *fakePlayer) Playing(context.Context) (bool, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.playing, nil
+}
+
+func (p *fakePlayer) Play(context.Context, scheduler.PlayRequest) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.sw.mu.Lock()
+	p.ampAtOp = append(p.ampAtOp, p.sw.log[len(p.sw.log)-1])
+	p.sw.mu.Unlock()
+	p.playing = true
+	return nil
+}
+
+func (p *fakePlayer) Stop(context.Context, time.Duration) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.playing = false
+	return nil
+}
+
+func (p *fakePlayer) set(v bool) { p.mu.Lock(); p.playing = v; p.mu.Unlock() }
+
+const (
+	lead = 30 * time.Millisecond
+	hold = 100 * time.Millisecond
+)
+
+func setup() (*AmpPlayer, *fakePlayer) {
+	sw := &fakeSwitch{}
+	p := &fakePlayer{sw: sw}
+	return NewAmpPlayer(p, sw, lead, hold, slog.New(slog.NewTextHandler(io.Discard, nil))), p
+}
+
+func TestAmpOnBeforePlayWithLead(t *testing.T) {
+	a, p := setup()
+	if a.On() {
+		t.Fatal("amp on at start")
+	}
+	t0 := time.Now()
+	if err := a.Play(context.Background(), scheduler.PlayRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if time.Since(t0) < lead {
+		t.Error("didn't wait for the amp to settle")
+	}
+	if !p.ampAtOp[0] {
+		t.Error("amp was off when playback started")
+	}
+	// Already on: no second wait.
+	t0 = time.Now()
+	a.Play(context.Background(), scheduler.PlayRequest{})
+	if time.Since(t0) >= lead {
+		t.Error("waited although amp was already on")
+	}
+}
+
+func TestAmpOffAfterHold(t *testing.T) {
+	a, _ := setup()
+	ctx := context.Background()
+	a.Play(ctx, scheduler.PlayRequest{})
+	a.Stop(ctx, 0)
+	time.Sleep(hold / 2)
+	if !a.On() {
+		t.Fatal("amp off before hold elapsed")
+	}
+	time.Sleep(hold)
+	if a.On() {
+		t.Fatal("amp still on after hold")
+	}
+}
+
+func TestAmpPlayDuringHoldKeepsItOn(t *testing.T) {
+	a, _ := setup()
+	ctx := context.Background()
+	a.Play(ctx, scheduler.PlayRequest{})
+	a.Stop(ctx, 0)
+	time.Sleep(hold / 2)
+	a.Play(ctx, scheduler.PlayRequest{})
+	time.Sleep(hold)
+	if !a.On() {
+		t.Fatal("stale off timer switched the amp off during playback")
+	}
+}
+
+func TestAmpFollowsPlaybackItDidNotStart(t *testing.T) {
+	a, p := setup()
+	ctx := context.Background()
+	p.set(true) // another client started playing
+	a.Playing(ctx)
+	if !a.On() {
+		t.Fatal("amp not switched on for other playback")
+	}
+	p.set(false) // playlist ran out
+	a.Playing(ctx)
+	a.Playing(ctx) // repeated polls don't extend the hold
+	time.Sleep(hold + hold/2)
+	if a.On() {
+		t.Fatal("amp still on after playback ended")
+	}
+}
+
+func TestAmpOff(t *testing.T) {
+	a, _ := setup()
+	a.Play(context.Background(), scheduler.PlayRequest{})
+	a.Off()
+	if a.On() {
+		t.Fatal("Off didn't switch off")
+	}
+}

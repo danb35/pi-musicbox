@@ -1,0 +1,81 @@
+#!/bin/sh
+# Install pi-musicbox (Phase 1) on Raspberry Pi OS Lite (Bookworm or later).
+# Run as root from the unpacked release directory:  sudo ./install-pi.sh
+# Safe to run again; it won't overwrite /etc/musicbox/schedules.json.
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+[ "$(id -u)" = 0 ] || { echo "run as root (sudo $0)" >&2; exit 1; }
+[ -x "$here/bin/musicboxd" ] || { echo "bin/musicboxd missing; run from the release directory" >&2; exit 1; }
+
+step() { printf '\n== %s\n' "$*"; }
+
+step "Packages"
+apt-get update
+apt-get install -y --no-install-recommends mpd mpc util-linux-extra i2c-tools
+# fake-hwclock fights the DS3231 (DESIGN.md §3.2).
+apt-get purge -y fake-hwclock || true
+
+step "User"
+id musicbox >/dev/null 2>&1 ||
+	useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin musicbox
+usermod -a -G audio,gpio,i2c musicbox
+
+step "Boot config"
+CONFIG=/boot/firmware/config.txt
+begin='# >>> musicbox >>>'
+end='# <<< musicbox <<<'
+cp -n "$CONFIG" "$CONFIG.pre-musicbox" 2>/dev/null || true
+tmp=$(mktemp)
+awk -v b="$begin" -v e="$end" '$0==b{skip=1} !skip{print} $0==e{skip=0}' "$CONFIG" >"$tmp"
+{ echo "$begin"; cat "$here/packaging/boot/config.txt.musicbox"; echo "$end"; } >>"$tmp"
+if cmp -s "$tmp" "$CONFIG"; then
+	rm "$tmp"
+else
+	cat "$tmp" >"$CONFIG" && rm "$tmp"
+	reboot_needed=1
+fi
+
+step "Data directories"
+install -d -m 0755 /data
+install -d -o musicbox -g audio -m 2775 /data/music
+install -d -o mpd -g audio -m 2775 /data/playlists
+install -d -o mpd -g audio -m 0755 /data/mpd
+
+step "MPD"
+[ -e /etc/mpd.conf.orig ] || cp /etc/mpd.conf /etc/mpd.conf.orig
+install -m 0644 "$here/packaging/mpd/mpd.conf" /etc/mpd.conf
+install -D -m 0644 "$here/packaging/systemd/mpd.socket.d/musicbox.conf" /etc/systemd/system/mpd.socket.d/musicbox.conf
+
+step "Logs in RAM"
+install -D -m 0644 "$here/packaging/journald/musicbox.conf" /etc/systemd/journald.conf.d/musicbox.conf
+
+step "RTC"
+install -m 0644 "$here/packaging/udev/90-musicbox-rtc.rules" /etc/udev/rules.d/
+for u in musicbox-rtc.service musicbox-rtc-save.service musicbox-rtc-save.timer; do
+	install -m 0644 "$here/packaging/systemd/$u" /etc/systemd/system/
+done
+
+step "musicboxd"
+install -m 0755 "$here/bin/musicboxd" "$here/bin/musicbox-schedule" /usr/bin/
+install -d -m 0755 /etc/musicbox
+[ -e /etc/musicbox/schedules.json ] ||
+	install -m 0644 "$here/schedules.example.json" /etc/musicbox/schedules.json
+install -m 0644 "$here/packaging/systemd/musicboxd.service" /etc/systemd/system/
+
+step "Services"
+systemctl daemon-reload
+udevadm control --reload
+systemctl enable mpd.socket musicbox-rtc-save.timer musicboxd.service
+systemctl restart systemd-journald
+systemctl restart mpd.socket mpd.service
+systemctl restart musicboxd.service
+
+step "Done"
+echo "Edit /etc/musicbox/schedules.json (location, schedules), then: sudo systemctl reload musicboxd"
+echo "Check:  musicbox-schedule -config /etc/musicbox/schedules.json preview"
+echo "Logs:   journalctl -u musicboxd -f"
+if [ "${reboot_needed:-}" ]; then
+	echo
+	echo "config.txt changed (backup: $CONFIG.pre-musicbox). Reboot to enable the DAC, RTC and pins: sudo reboot"
+fi

@@ -189,6 +189,23 @@ Then remove `fake-hwclock` so it doesn't fight the RTC
 (`apt purge fake-hwclock`), and let `systemd-timesyncd` correct the RTC
 whenever a network is available.
 
+[`packaging/install-pi.sh`](packaging/install-pi.sh) (bundled by `make dist`)
+does all of this on a fresh Pi OS Lite. It adds the block above between
+markers in `config.txt`, installs MPD with [`mpd.conf`](packaging/mpd/mpd.conf),
+and sets up the `musicbox` user and `/data` directories (on the root
+filesystem until the separate partition from §11 exists). It also installs
+volatile journald, the RTC units and `musicboxd`.
+
+- **RTC read at boot:** Debian's hwclock udev hook does nothing under
+  systemd, so a udev rule starts `musicbox-rtc.service`
+  (`hwclock --hctosys`) as soon as `/dev/rtc0` appears.
+- **RTC write:** an hourly timer runs `hwclock --systohc`, but only while
+  `timedatectl` reports NTP-synchronized, so a wrong system clock is never
+  saved to the RTC.
+- **MPD** keeps Debian's socket activation, limited to the unix socket and
+  `127.0.0.1:6600` (not the LAN). `restore_paused` is on, so after a power
+  cut it waits for `musicboxd` rather than resuming on its own.
+
 ---
 
 ## 4. Architecture
@@ -594,6 +611,11 @@ would take ~9 days. Practical consequences:
   musicboxd crashes and the GPIO is released (the unit's `ExecStopPost` also
   forces it low).
 - A "Test sound" in Settings turns the amp on for the test.
+- **Implemented** (`internal/power`): the amp follows MPD's state, not just
+  the scheduler's own starts and stops. Playback started by another client
+  switches it on straight away (no lead). Playback that ends on its own
+  switches it off after the hold. `musicboxd -amp-gpio -1` disables the
+  switch for an amp without one.
 - If the amp has an enable/standby pin, drive that instead of switching its
   supply: lower inrush and no thump.
 
@@ -874,6 +896,7 @@ DESIGN.md
 | 2026-11-30 | INA226 module with onboard R002 (2 mΩ) shunt replaces the external 20 A / 75 mV shunt; shunt moves to the battery + lead because the module has no separate VBUS pin |
 | 2026-11-30 | Scheduler core in `internal/scheduler` (pure, no I/O) plus `musicbox-schedule` CLI reading a JSON schedule file; DST, end-of-playlist cap and filter-on-start-day rules added to §6.3 |
 | 2026-11-30 | `musicboxd` Phase 1: reconcile loop (`internal/scheduler`) driving MPD (`internal/mpd`, gompd) from a JSON schedule file reloaded on SIGHUP, until the SQLite store and API exist. Reconciler only stops its own playback; self-ended playback ends the window (§6.2) |
+| 2026-11-30 | Amp switch on GPIO17 via the GPIO character device (go-gpiocdev), following MPD playback with 1.5 s lead and 30 s hold; released as input with pull-down on exit, plus `pinctrl` in `ExecStopPost`. OS setup is a re-runnable `install-pi.sh` from a `make dist` tarball; RTC handled by a udev-triggered `hwclock --hctosys` and an hourly NTP-gated `--systohc` |
 | 2026-11-29 | Battery is ABKpower 12 V 20 Ah (~205 Wh usable, 20 A BMS, no data port, no low-temp charge cutoff listed); no freezing expected, so no cold-charge hardware; INA226 shunt (see 11-30 entry); re-anchor voltage defaults to 14.0 V until the controller's values are known |
 
 ## 16. Open questions

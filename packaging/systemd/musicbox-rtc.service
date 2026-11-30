@@ -1,0 +1,12 @@
+[Unit]
+Description=Set the system clock from the DS3231 RTC
+Documentation=https://forgejo.familybrown.org/dan/pi-musicbox
+# Started by 90-musicbox-rtc.rules when /dev/rtc0 appears.
+DefaultDependencies=no
+Before=time-sync.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/hwclock --hctosys --utc
+RemainAfterExit=yes

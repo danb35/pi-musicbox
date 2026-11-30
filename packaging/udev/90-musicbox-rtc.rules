@@ -1,0 +1,3 @@
+# When the DS3231 appears (i2c-rtc overlay), set the system clock from it.
+# Debian's own hwclock udev hook does nothing under systemd.
+ACTION=="add", SUBSYSTEM=="rtc", KERNEL=="rtc0", TAG+="systemd", ENV{SYSTEMD_WANTS}+="musicbox-rtc.service"

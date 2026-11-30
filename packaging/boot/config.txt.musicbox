@@ -1,0 +1,12 @@
+# musicbox: DAC, RTC, amp switch and other pins (DESIGN.md §3.2)
+[all]
+dtparam=audio=off
+dtoverlay=hifiberry-dac
+dtparam=i2c_arm=on
+dtoverlay=i2c-rtc,ds3231
+gpio=17=op,dl
+gpio=22=op,dl
+gpio=23,27=ip,pu
+dtoverlay=w1-gpio
+dtparam=act_led_trigger=none
+dtparam=act_led_activelow=on

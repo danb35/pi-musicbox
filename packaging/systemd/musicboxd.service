@@ -1,18 +1,21 @@
 [Unit]
 Description=Music box scheduler
 Documentation=https://forgejo.familybrown.org/dan/pi-musicbox
-After=mpd.service time-sync.target
-Wants=mpd.service
+After=mpd.socket mpd.service time-sync.target musicbox-rtc.service
+Wants=mpd.socket
 
 [Service]
 User=musicbox
 Group=audio
+# gpio: /dev/gpiochip* for the amp switch (Pi OS gives it to group gpio).
+SupplementaryGroups=gpio
 ExecStart=/usr/bin/musicboxd -config /etc/musicbox/schedules.json
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=always
 RestartSec=5
-# The amp switch (ExecStopPost forcing GPIO17 low) is added with the
-# power package; until then the amp is wired always-on or switched by hand.
+# Belt and braces: whatever happened to musicboxd, drive the amp's SDZ
+# (GPIO17, matching -amp-gpio) low. "+" runs it as root.
+ExecStopPost=+/usr/bin/pinctrl set 17 op dl
 
 NoNewPrivileges=yes
 ProtectSystem=strict

@@ -1,0 +1,8 @@
+[Unit]
+Description=Save the system clock to the DS3231 RTC when NTP-synchronized
+Documentation=https://forgejo.familybrown.org/dan/pi-musicbox
+ConditionPathExists=/dev/rtc0
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'if [ "$(timedatectl show -p NTPSynchronized --value)" = yes ]; then exec /usr/sbin/hwclock --systohc --utc; fi'
