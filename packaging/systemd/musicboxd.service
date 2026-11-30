@@ -1,0 +1,23 @@
+[Unit]
+Description=Music box scheduler
+Documentation=https://forgejo.familybrown.org/dan/pi-musicbox
+After=mpd.service time-sync.target
+Wants=mpd.service
+
+[Service]
+User=musicbox
+Group=audio
+ExecStart=/usr/bin/musicboxd -config /etc/musicbox/schedules.json
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=always
+RestartSec=5
+# The amp switch (ExecStopPost forcing GPIO17 low) is added with the
+# power package; until then the amp is wired always-on or switched by hand.
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
