@@ -13,7 +13,7 @@ type Network interface {
 	Status() netwatch.Status
 	Joining() (ssid, lastErr string)
 	Known(ctx context.Context) ([]netwatch.Known, error)
-	Scan(ctx context.Context) ([]netwatch.Network, error)
+	Scan(ctx context.Context) (netwatch.ScanResult, error)
 	Forget(ctx context.Context, name string) error
 	Join(ssid, psk string)
 	Hotspot(ctx context.Context) netwatch.HotspotConfig
@@ -52,8 +52,8 @@ func (s *Server) wifi(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// wifiScan lists networks in range. In hotspot mode the radio is busy
-// being an access point, so results may be empty.
+// wifiScan lists networks in range. In hotspot mode it may be the list
+// remembered from just before the hotspot started (cached: true).
 func (s *Server) wifiScan(w http.ResponseWriter, r *http.Request) {
 	if s.noNetwork(w) {
 		return

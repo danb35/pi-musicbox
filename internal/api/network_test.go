@@ -24,8 +24,8 @@ func (f *fakeNet) Joining() (string, string) { return "", "" }
 func (f *fakeNet) Known(context.Context) ([]netwatch.Known, error) {
 	return []netwatch.Known{{Name: "Home", SSID: "Home"}}, nil
 }
-func (f *fakeNet) Scan(context.Context) ([]netwatch.Network, error) {
-	return []netwatch.Network{{SSID: "Home", Signal: 70, InUse: true}}, nil
+func (f *fakeNet) Scan(context.Context) (netwatch.ScanResult, error) {
+	return netwatch.ScanResult{Networks: []netwatch.Network{{SSID: "Home", Signal: 70, InUse: true}}}, nil
 }
 func (f *fakeNet) Forget(_ context.Context, n string) error {
 	if n == netwatch.HotspotConnection {

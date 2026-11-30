@@ -587,6 +587,12 @@ there too, so pre-seeding Wi-Fi at flash time works with no extra steps.
      redirect to `http://10.42.0.1/`, so phones pop up the UI. Only
      requests from `10.42.0.0/24` are redirected. Verified with a phone:
      joining pops up the UI.
+   - While the hotspot is on, Home leads with **"Connect the music box to
+     Wi-Fi"**: a list of nearby networks to tap, plus "Other network…" for
+     a hidden SSID. The radio can't scan while it's an access point, so the
+     watcher scans just before bringing the hotspot up and remembers the
+     list. In hotspot mode a live scan is tried first, and the remembered
+     list (with its time) is the fallback.
 4. **Retry known networks** every 5 min while in hotspot mode — but only when
    no hotspot clients are associated (the single radio can't scan without
    disrupting the AP). Concurrent AP+STA via a virtual `uap0` interface is

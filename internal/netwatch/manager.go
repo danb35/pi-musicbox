@@ -3,6 +3,7 @@ package netwatch
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 )
@@ -22,9 +23,11 @@ type Manager struct {
 	Load func(ctx context.Context) (HotspotConfig, bool, error)
 	Save func(ctx context.Context, h HotspotConfig) error
 
-	mu      sync.Mutex
-	joining string // SSID being joined, if any
-	lastErr string // result of the last join
+	mu        sync.Mutex
+	joining   string // SSID being joined, if any
+	lastErr   string // result of the last join
+	lastScan  []Network
+	scannedAt time.Time
 }
 
 // Hotspot returns the saved hotspot settings, or the defaults.
@@ -73,8 +76,56 @@ func (m *Manager) Joining() (ssid, lastErr string) {
 // Known lists saved networks.
 func (m *Manager) Known(ctx context.Context) ([]Known, error) { return m.NM.Known(ctx) }
 
-// Scan lists networks in range.
-func (m *Manager) Scan(ctx context.Context) ([]Network, error) { return m.NM.Scan(ctx) }
+// ScanResult is a list of networks in range and when it was taken.
+type ScanResult struct {
+	Networks  []Network `json:"networks"`
+	ScannedAt time.Time `json:"scanned_at"`
+	// Cached is true when this is the list remembered from before the
+	// hotspot started, because a live scan isn't possible in hotspot mode.
+	Cached bool `json:"cached"`
+}
+
+// Scan lists networks in range, leaving out our own hotspot. In hotspot
+// mode the radio may be unable to scan; then the list remembered from just
+// before the hotspot started is returned instead (marked Cached).
+func (m *Manager) Scan(ctx context.Context) (ScanResult, error) {
+	sctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	nets, err := m.NM.Scan(sctx)
+	own := m.Hotspot(ctx).SSID
+	nets = slices.DeleteFunc(nets, func(n Network) bool { return n.SSID == own })
+	if err == nil && len(nets) > 0 {
+		m.remember(nets)
+		return ScanResult{Networks: nets, ScannedAt: time.Now()}, nil
+	}
+	m.mu.Lock()
+	cached, at := m.lastScan, m.scannedAt
+	m.mu.Unlock()
+	if cached != nil {
+		return ScanResult{Networks: cached, ScannedAt: at, Cached: true}, nil
+	}
+	if err != nil {
+		return ScanResult{}, err
+	}
+	return ScanResult{Networks: []Network{}, ScannedAt: time.Now()}, nil
+}
+
+func (m *Manager) remember(nets []Network) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.lastScan, m.scannedAt = slices.Clone(nets), time.Now()
+	for i := range m.lastScan {
+		m.lastScan[i].InUse = false // stale by the time anyone reads it
+	}
+}
+
+// RememberNearby scans and keeps the result for hotspot mode. It's the
+// watcher's BeforeHotspot hook.
+func (m *Manager) RememberNearby(ctx context.Context) {
+	if _, err := m.Scan(ctx); err != nil {
+		m.Log.Warn("scan before hotspot", "err", err)
+	}
+}
 
 // Forget deletes a saved network.
 func (m *Manager) Forget(ctx context.Context, name string) error {

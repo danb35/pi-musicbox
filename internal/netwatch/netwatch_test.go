@@ -342,3 +342,55 @@ func TestTryKnownRescansAndTriesEachInOrder(t *testing.T) {
 		t.Errorf("both failing: %v", err)
 	}
 }
+
+func TestManagerScanFallsBackToRememberedList(t *testing.T) {
+	f := &fakeNmcli{answers: map[string]string{
+		"device wifi list": "*:Home:70:WPA2\n :MusicBox-5978:99:WPA2\n :Cafe:40:\n",
+	}}
+	m := &Manager{
+		NM:  &NM{Iface: "wlan0", Run: f.run},
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Load: func(context.Context) (HotspotConfig, bool, error) {
+			return HotspotConfig{SSID: "MusicBox-5978", PSK: "musicbox"}, true, nil
+		},
+	}
+	ctx := context.Background()
+	m.RememberNearby(ctx) // before the hotspot: live scan
+	// In hotspot mode the radio can't scan.
+	f.answers = nil
+	f.fail = map[string]error{"device wifi list": errors.New("Scanning not allowed while in AP mode")}
+	r, err := m.Scan(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !r.Cached || len(r.Networks) != 2 || r.Networks[0].SSID != "Home" || r.Networks[0].InUse {
+		t.Errorf("got %+v", r)
+	}
+	for _, n := range r.Networks {
+		if n.SSID == "MusicBox-5978" {
+			t.Error("own hotspot listed")
+		}
+	}
+	// With nothing remembered, the error comes through.
+	m2 := &Manager{NM: m.NM, Log: m.Log, Load: m.Load}
+	if _, err := m2.Scan(ctx); err == nil {
+		t.Error("no error with no remembered list")
+	}
+}
+
+func TestWatcherRunsBeforeHotspot(t *testing.T) {
+	d := &fakeDriver{mode: ModeDisconnected, known: 1}
+	w := newWatcher(d)
+	ran := 0
+	w.BeforeHotspot = func(context.Context) {
+		ran++
+		if d.started != 0 {
+			t.Error("ran after the hotspot started")
+		}
+	}
+	w.step(context.Background(), t0)
+	w.step(context.Background(), t0.Add(BootWait))
+	if ran != 1 || d.started != 1 {
+		t.Errorf("ran %d started %d", ran, d.started)
+	}
+}

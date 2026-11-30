@@ -1,15 +1,11 @@
 <script>
   import { live } from '../lib/live.svelte.js'
   import { api, enc } from '../lib/api.js'
+  import JoinNetwork from './JoinNetwork.svelte'
 
   let wifi = $state(null)
   let error = $state('')
   let notice = $state('')
-  let networks = $state(null)
-  let scanning = $state(false)
-  let pick = $state(null) // {ssid, secured}
-  let psk = $state('')
-  let manual = $state(false)
   let hotspot = $state({ ssid: '', psk: '' })
   let showPsk = $state(false)
 
@@ -26,31 +22,6 @@
 
   const st = $derived(wifi?.status)
   const host = $derived(live.status?.hostname || location.hostname)
-
-  async function scan() {
-    scanning = true
-    error = ''
-    try { networks = await api.get('/wifi/scan') } catch (e) { error = e.message } finally { scanning = false }
-  }
-
-  function choose(n) {
-    pick = { ssid: n.ssid, secured: !!n.security }
-    psk = ''
-    manual = false
-  }
-
-  async function join() {
-    error = ''
-    const ssid = pick.ssid.trim()
-    if (!ssid) { error = 'Enter the network name.'; return }
-    if (pick.secured && (psk.length < 8 || psk.length > 63)) { error = 'Wi-Fi passwords are 8–63 characters.'; return }
-    if (!confirm(`The music box will now join “${ssid}”.\n\nReconnect your phone to “${ssid}” and go to http://${host}.local\n\nIf it can't join within 30 seconds it goes back to how it was.`)) return
-    try {
-      await api.post('/wifi/connect', { ssid, psk: pick.secured ? psk : '' })
-      notice = `Joining “${ssid}”… Reconnect your phone to “${ssid}”, then open http://${host}.local`
-      pick = null
-    } catch (e) { error = e.message }
-  }
 
   async function forget(k) {
     const current = st?.connection === k.name
@@ -104,44 +75,7 @@
       {/if}
 
       <h3>Join a network</h3>
-      {#if pick}
-        <div class="stack">
-          {#if manual}
-            <input type="text" placeholder="Network name" bind:value={pick.ssid} class="wide" aria-label="Network name" autocapitalize="off" />
-            <label class="check"><input type="checkbox" bind:checked={pick.secured} /> Needs a password</label>
-          {:else}
-            <p><strong>{pick.ssid}</strong></p>
-          {/if}
-          {#if pick.secured}
-            <input type="password" placeholder="Wi-Fi password" bind:value={psk} class="wide" aria-label="Wi-Fi password" autocomplete="off" />
-          {/if}
-          <div class="row">
-            <button class="primary" onclick={join}>Join</button>
-            <button onclick={() => (pick = null)}>Cancel</button>
-          </div>
-        </div>
-      {:else}
-        <div class="row">
-          <button onclick={scan} disabled={scanning}>{scanning ? 'Looking…' : 'Find networks'}</button>
-          <button class="link" onclick={() => { pick = { ssid: '', secured: true }; manual = true; psk = '' }}>Enter name</button>
-        </div>
-        {#if networks}
-          {#if !networks.length}
-            <p class="muted small">No networks found{st.mode === 'hotspot' ? ' (searching is limited while the hotspot is on; use “Enter name”)' : ''}.</p>
-          {:else}
-            <ul class="list">
-              {#each networks as n (n.ssid)}
-                <li>
-                  <button class="link grow left" onclick={() => choose(n)}>
-                    {n.ssid}{#if n.in_use}<span class="muted"> · connected</span>{/if}
-                  </button>
-                  <span class="muted small">{n.security ? '🔒' : 'open'} {bars(n.signal)}</span>
-                </li>
-              {/each}
-            </ul>
-          {/if}
-        {/if}
-      {/if}
+      <JoinNetwork onJoined={(ssid, host) => (notice = `Joining “${ssid}”… Reconnect your phone to “${ssid}”, then open http://${host}.local`)} />
 
       <h3>Setup hotspot</h3>
       <p class="muted small">Starts on its own when no saved network works, so you can always reach the music box from a phone standing next to it.</p>
@@ -161,5 +95,4 @@
 <style>
   h3 { font-size: 1rem; margin: 12px 0 0; }
   .wide { width: 100%; }
-  .left { justify-content: flex-start; text-align: left; color: var(--text); font-weight: 500; min-height: var(--tap); }
 </style>

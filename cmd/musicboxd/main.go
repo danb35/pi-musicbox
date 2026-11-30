@@ -113,7 +113,8 @@ func main() {
 			Save: func(ctx context.Context, h netwatch.HotspotConfig) error { return db.SetJSON(ctx, "hotspot", h) },
 		}
 		mgr.Watcher = &netwatch.Watcher{D: nm, Log: log, OnChange: srv.Notify,
-			Hotspot: func() netwatch.HotspotConfig { return mgr.Hotspot(context.Background()) }}
+			Hotspot:       func() netwatch.HotspotConfig { return mgr.Hotspot(context.Background()) },
+			BeforeHotspot: mgr.RememberNearby}
 		// Keep the hotspot profile ready, so falling back is just "up".
 		if err := nm.EnsureHotspot(ctx, mgr.Hotspot(ctx)); err != nil {
 			log.Warn("preparing hotspot profile", "err", err)

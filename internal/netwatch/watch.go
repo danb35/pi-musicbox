@@ -42,6 +42,10 @@ type Watcher struct {
 	Log      *slog.Logger
 	Hotspot  func() HotspotConfig // current hotspot settings
 	OnChange func()               // status changed (for the UI); may be nil
+	// BeforeHotspot, if set, runs just before the hotspot comes up, while
+	// the radio can still scan (e.g. to remember nearby networks for the
+	// captive portal).
+	BeforeHotspot func(ctx context.Context)
 
 	mu           sync.Mutex
 	status       Status
@@ -191,6 +195,9 @@ func (w *Watcher) startHotspot(ctx context.Context, now time.Time) {
 	w.lastTry = now
 	w.hotspotSince = now
 	w.mu.Unlock()
+	if w.BeforeHotspot != nil {
+		w.BeforeHotspot(ctx)
+	}
 	h := w.Hotspot()
 	if err := w.D.EnsureHotspot(ctx, h); err != nil {
 		w.Log.Error("configuring hotspot", "err", err)
