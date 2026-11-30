@@ -79,7 +79,7 @@ at negligible cost.
 | Solar panel + charge controller | MPPT with LiFePO4 profile |
 | 12 V → 5 V buck converter | ≥3 A, low quiescent current, for the Pi |
 | Amp power switch | The TPA3116D2's `SDZ` shutdown pin, driven directly from a GPIO after a small rework; P-MOSFET high-side switch as a fallback (§9.2) |
-| Battery monitor | **INA226** module on I2C + external **20 A / 75 mV** shunt (3.75 mΩ, ±21.8 A range) on the battery negative (§9.3). Not the module's onboard 0.1 Ω shunt, which saturates at 0.82 A |
+| Battery monitor | **INA226** module with an onboard **R002 (2 mΩ)** metal-strip shunt (±41 A range), ring-lug pads + screw terminals, on I2C. Goes in the battery **+** lead, after F1 (§3.1, §9.3) |
 | DS18B20 waterproof probe | Battery temperature on 1-Wire (GPIO4), taped to the battery (§9.5) |
 | Fuses (blade or ANL holders) | F1 15 A at battery +, F2 per controller, F3 5 A amp, F4 3 A buck |
 | Low-voltage disconnect | ≈12.0 V cut / ≈13.2 V reconnect, or the controller's LOAD output if suitable (§9.4) |
@@ -132,8 +132,9 @@ strap it to the battery case. Readable at
 needed.
 
 **Grounds and fuses:** every negative (controller BAT−, LVD, amp, buck)
-returns to the **load side of the shunt**; only the shunt touches battery −.
-The buck must be non-isolated, so the Pi, DAC and amp share that ground.
+goes to battery −. The shunt is in the + lead (below), so nothing on the
+negative side is special. The buck must be non-isolated, so the Pi, DAC and
+amp share that ground.
 Fuse each branch from the battery + side as in the diagram, and size wire to
 its fuse.
 
@@ -142,19 +143,33 @@ with the board's `SDZ` pull-up removed and a 100 kΩ pull-down added (§9.2).
 Must default to *off* when the GPIO is floating (pull-down), so the amp stays
 off while the Pi boots or if it crashes.
 
-**INA226:** VCC→3.3 V, GND→GND, SDA/SCL shared with the DS3231 (different
-addresses: DS3231 0x68, INA226 0x40 by default). VBUS→battery +. Shunt in
-the battery negative lead so it measures **everything**: the Pi's buck
-converter, the amp, *and* solar charging current (charge controller's battery
-negative goes to the load side of the shunt).
+**INA226 module:** header VCC→3.3 V, GND→GND, SDA/SCL shared with the
+DS3231 (DS3231 0x68, INA226 0x40 with the A0/A1 pads open).
 
-Shunt sizing: the TPA3116D2 at 12.8 V peaks at roughly 3–4 A on loud
-passages, the Pi adds ~0.1 A, and charging from a 50–100 W panel is up to
-~7 A. A 20 A / 75 mV shunt covers all of that with margin and keeps
-resolution fine (~0.7 mA per bit with the INA226's 2.5 µV LSB). Remove or
-bypass the module's onboard 0.1 Ω shunt (R100) and wire the external one to
-IN+/IN−. The battery's 20 A BMS limit is the hard ceiling anyway; normal
-loads here stay well under half of it.
+- **Shunt:** the module's onboard **R002** (2 mΩ) metal-strip shunt; no
+  external shunt needed. Range ±41 A (INA226 full scale 81.92 mV), resolution
+  ~1.25 mA per bit — far finer than coulomb counting needs. Worst-case
+  currents here: ~5–6 A briefly with the amp driven hard into 4 Ω, ~7 A
+  charging from a 100 W panel. At 7 A the shunt dissipates ~0.1 W.
+- **High-side placement:** battery + → F1 → module → node A (LVD, and F2 to
+  the controller's BAT+). The module's header has **no VBUS pin**; on these
+  boards VBUS is tied to one side of the shunt on the board. On the + lead it
+  reads battery voltage either way, which the voltage floor in §9.3 needs. In
+  the negative lead it would read ~0 V, so low-side placement doesn't work
+  with this module.
+- **Verify on the bench:** with the module powered from 3.3 V and 12 V on the
+  shunt, read the bus-voltage register (`i2cget -y 1 0x40 0x02 w`, bytes
+  swapped, ×1.25 mV) and confirm it matches the battery. If it reads 0, VBUS
+  isn't connected and needs a wire from INA226 pin 8 to the shunt.
+- **Polarity:** battery side = IN+, load side = IN− → discharge reads
+  positive. Check which terminal is which on the board; the software sign
+  is a setting either way.
+- **Connections:** use ring lugs on the two bolt pads for the battery current
+  (the screw terminals are fine at these currents, but lugs are more robust
+  for a season outdoors). The controller's BAT+ must be on the **load side**
+  so charging current is measured too.
+- The battery's 20 A BMS limit is the hard ceiling; normal loads stay well
+  under half of it.
 
 ### 3.2 `/boot/firmware/config.txt`
 
@@ -835,8 +850,9 @@ DESIGN.md
 | 2026-11-29 | Off-grid: LiFePO4 + solar powers Pi and amp → amp switched by GPIO with playback, battery monitor + low-battery policy, clean shutdown before BMS cutoff |
 | 2026-11-29 | Amp is a TPA3116D2 board on the battery directly → switched via `SDZ` (reworked to default-off pull-down), not by cutting its supply |
 | 2026-11-29 | Battery has an internal BMS (no Daly) → INA226 shunt monitor is the primary battery monitor; BLE BMS reading only as a possible later addition |
-| 2026-11-29 | Wiring diagram in `docs/wiring.svg`; DS18B20 battery-temperature probe fitted on GPIO4; fused branches; single ground at the shunt load side |
-| 2026-11-29 | Battery is ABKpower 12 V 20 Ah (~205 Wh usable, 20 A BMS, no data port, no low-temp charge cutoff listed); no freezing expected, so no cold-charge hardware; INA226 with 20 A / 75 mV external shunt; re-anchor voltage defaults to 14.0 V until the controller's values are known |
+| 2026-11-29 | Wiring diagram in `docs/wiring.svg`; DS18B20 battery-temperature probe fitted on GPIO4; fused branches; single ground (superseded 11-30: all negatives at battery −, shunt in + lead) |
+| 2026-11-30 | INA226 module with onboard R002 (2 mΩ) shunt replaces the external 20 A / 75 mV shunt; shunt moves to the battery + lead because the module has no separate VBUS pin |
+| 2026-11-29 | Battery is ABKpower 12 V 20 Ah (~205 Wh usable, 20 A BMS, no data port, no low-temp charge cutoff listed); no freezing expected, so no cold-charge hardware; INA226 shunt (see 11-30 entry); re-anchor voltage defaults to 14.0 V until the controller's values are known |
 
 ## 16. Open questions
 
