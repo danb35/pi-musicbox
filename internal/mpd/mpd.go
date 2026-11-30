@@ -66,12 +66,25 @@ func (c *Client) Playing(ctx context.Context) (bool, error) {
 // and starts playback, fading in from silence when req.FadeIn > 0.
 func (c *Client) Play(ctx context.Context, req scheduler.PlayRequest) error {
 	return c.with(func(conn *gompd.Client) error {
+		load := func() error { return conn.PlaylistLoad(req.Playlist, -1, -1) }
+		what := "load " + req.Playlist
+		if len(req.Files) > 0 {
+			what = "add " + strings.Join(req.Files, ", ")
+			load = func() error {
+				for _, f := range req.Files {
+					if err := conn.Add(f); err != nil {
+						return err
+					}
+				}
+				return nil
+			}
+		}
 		for _, step := range []struct {
 			what string
 			err  func() error
 		}{
 			{"clear", conn.Clear},
-			{"load " + req.Playlist, func() error { return conn.PlaylistLoad(req.Playlist, -1, -1) }},
+			{what, load},
 			{"random", func() error { return conn.Random(req.Shuffle) }},
 			{"repeat", func() error { return conn.Repeat(req.Repeat) }},
 			{"single", func() error { return conn.Single(false) }},
@@ -81,14 +94,20 @@ func (c *Client) Play(ctx context.Context, req scheduler.PlayRequest) error {
 				return fmt.Errorf("%s: %w", step.what, err)
 			}
 		}
-		// Volume errors don't stop the show (e.g. no mixer configured).
+		// Choosing the output or the volume can fail without stopping the
+		// show (e.g. MPD hasn't been restarted with a new output yet).
 		var volErr error
+		if req.Output != "" {
+			if err := selectOutput(conn, req.Output); err != nil {
+				volErr = err
+			}
+		}
 		start := req.Volume
 		if req.FadeIn > 0 {
 			start = 0
 		}
 		if err := conn.SetVolume(start); err != nil {
-			volErr = fmt.Errorf("setvol: %w", err)
+			volErr = errors.Join(volErr, fmt.Errorf("setvol: %w", err))
 		}
 		// With random on, MPD shuffles its play order when the mode is set,
 		// so a plain "play" starts at a random song.
@@ -100,6 +119,39 @@ func (c *Client) Play(ctx context.Context, req scheduler.PlayRequest) error {
 		}
 		return volErr
 	})
+}
+
+// selectOutput enables the MPD output named name and disables the others.
+func selectOutput(conn *gompd.Client, name string) error {
+	outs, err := conn.ListOutputs()
+	if err != nil {
+		return err
+	}
+	found := false
+	for _, o := range outs {
+		if o["outputname"] == name {
+			found = true
+		}
+	}
+	if !found {
+		return fmt.Errorf("output %q isn't configured in MPD yet", name)
+	}
+	for _, o := range outs {
+		id, err := strconv.Atoi(o["outputid"])
+		if err != nil {
+			continue
+		}
+		switch {
+		case o["outputname"] == name && o["outputenabled"] != "1":
+			err = conn.EnableOutput(id)
+		case o["outputname"] != name && o["outputenabled"] == "1":
+			err = conn.DisableOutput(id)
+		}
+		if err != nil {
+			return fmt.Errorf("output %s: %w", o["outputname"], err)
+		}
+	}
+	return nil
 }
 
 // Stop fades the volume to zero over fadeOut, stops, and restores the

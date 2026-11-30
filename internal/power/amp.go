@@ -49,8 +49,13 @@ type AmpPlayer struct {
 	mu    sync.Mutex
 	on    bool
 	timer *time.Timer
-	gen   int // invalidates a pending off timer
+	gen   int  // invalidates a pending off timer
+	other bool // the last Play chose an output other than the DAC
 }
+
+// toDAC reports whether a request plays through the DAC, the amp's only
+// input. Bluetooth, USB and HDMI outputs don't need the amp (§12).
+func toDAC(output string) bool { return output == "" || output == "dac" }
 
 var _ scheduler.Player = (*AmpPlayer)(nil)
 
@@ -99,9 +104,16 @@ func (a *AmpPlayer) armOff() {
 	})
 }
 
-// Play switches the amp on, waits Lead if it was off, then plays.
+// Play switches the amp on, waits Lead if it was off, then plays. For an
+// output other than the DAC it leaves the amp off.
 func (a *AmpPlayer) Play(ctx context.Context, req scheduler.PlayRequest) error {
 	a.mu.Lock()
+	a.other = !toDAC(req.Output)
+	if a.other {
+		a.armOff()
+		a.mu.Unlock()
+		return a.Player.Play(ctx, req)
+	}
 	a.cancelOff()
 	wasOn := a.on
 	a.set(true)
@@ -133,7 +145,9 @@ func (a *AmpPlayer) Playing(ctx context.Context) (bool, error) {
 	}
 	a.mu.Lock()
 	switchOn := false
-	if playing {
+	if playing && a.other {
+		a.armOff() // playing elsewhere: the amp isn't needed
+	} else if playing {
 		a.cancelOff()
 		switchOn = !a.on
 	} else {

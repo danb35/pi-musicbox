@@ -190,3 +190,18 @@ func TestAmpComesOnMutedUnderPlayback(t *testing.T) {
 		t.Errorf("events %v, want %v", m.events, want)
 	}
 }
+
+func TestAmpStaysOffForOtherOutputs(t *testing.T) {
+	a, p := setup()
+	if err := a.Play(context.Background(), scheduler.PlayRequest{Output: "bt:AA:BB:CC:DD:EE:FF"}); err != nil {
+		t.Fatal(err)
+	}
+	a.Playing(context.Background())
+	if a.On() || len(p.ampAtOp) != 1 || p.ampAtOp[0] {
+		t.Errorf("amp on for a Bluetooth output (on=%v, at play=%v)", a.On(), p.ampAtOp)
+	}
+	a.Play(context.Background(), scheduler.PlayRequest{Output: "dac"})
+	if !a.On() {
+		t.Error("amp not on for the DAC")
+	}
+}

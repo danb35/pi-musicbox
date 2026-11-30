@@ -12,10 +12,16 @@ import (
 // PlayRequest is what to play and how to start it.
 type PlayRequest struct {
 	Playlist string
+	Files    []string // play these instead of Playlist (e.g. the test sound)
 	Shuffle  bool
 	Repeat   bool
 	Volume   int
 	FadeIn   time.Duration
+	// Output is the output to play on (outputs package IDs, e.g. "dac",
+	// "bt:AA:BB:…"); "" leaves MPD's outputs as they are. Before playing,
+	// the reconciler resolves it (with Fallback) to one that's available.
+	Output   string
+	Fallback string
 }
 
 // Player is the playback engine the reconciler drives (MPD in production).
@@ -73,6 +79,10 @@ type Reconciler struct {
 	finished map[string]time.Time // window key → window stop, for pruning
 	battery  *Battery
 	state    State
+
+	// ResolveOutput, if set, picks the output to use from a request's
+	// Output and Fallback (§6.3) and says why if it had to fall back.
+	ResolveOutput func(ctx context.Context, want, fallback string) (id, note string)
 
 	// OnFinished, if set, is called when a window ends early, so it can
 	// be persisted across reboots; it runs with the reconciler locked and
@@ -258,6 +268,8 @@ func (r *Reconciler) step(ctx context.Context, now time.Time) time.Time {
 				Repeat:   s.Repeat,
 				Volume:   battery.scaleVolume(capVolume(s.Volume, cfg.MaxVolume)),
 				FadeIn:   time.Duration(s.FadeIn),
+				Output:   s.Output,
+				Fallback: s.FallbackOutput,
 			})
 		}
 
@@ -289,7 +301,14 @@ func (r *Reconciler) step(ctx context.Context, now time.Time) time.Time {
 // finished so the loop doesn't retry every tick. If the player can't be
 // reached at all, nothing is recorded and the next pass retries.
 func (r *Reconciler) start(ctx context.Context, p playing, req PlayRequest) {
-	r.log.Info("starting", "what", p.key, "playlist", req.Playlist, "volume", req.Volume)
+	if r.ResolveOutput != nil {
+		id, note := r.ResolveOutput(ctx, req.Output, req.Fallback)
+		if note != "" {
+			r.log.Warn("output", "what", p.key, "note", note)
+		}
+		req.Output = id
+	}
+	r.log.Info("starting", "what", p.key, "playlist", req.Playlist, "volume", req.Volume, "output", req.Output)
 	err := r.player.Play(ctx, req)
 	ok, perr := r.player.Playing(ctx)
 	switch {

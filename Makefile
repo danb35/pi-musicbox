@@ -25,7 +25,7 @@ web:
 dist: test web
 	rm -rf $(OUT)
 	mkdir -p $(OUT)/bin
-	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build $(GOFLAGS) -o $(OUT)/bin/ ./cmd/musicboxd ./cmd/musicbox-schedule
+	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build $(GOFLAGS) -o $(OUT)/bin/ ./cmd/musicboxd ./cmd/musicbox-schedule ./cmd/musicbox-helper
 	cp -R packaging $(OUT)/
 	cp -R web/dist $(OUT)/web
 	mv $(OUT)/packaging/install-pi.sh $(OUT)/

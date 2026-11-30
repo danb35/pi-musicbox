@@ -16,6 +16,7 @@ export function blankForm(playlist = '') {
     daysMode: 'every', days: [...DAYS],
     playlist, shuffle: true, repeat: true, volume: 70,
     fadeIn: 30, fadeOut: 30,
+    output: '', fallback: 'dac',
   }
 }
 
@@ -40,6 +41,10 @@ export function toSchedule(f) {
     volume: Number(f.volume),
     fade_in: toDur(Number(f.fadeIn) || 0),
     fade_out: toDur(Number(f.fadeOut) || 0),
+  }
+  if (f.output) {
+    sc.output = f.output
+    if (f.fallback && f.fallback !== f.output) sc.fallback_output = f.fallback
   }
   if (f.stopMode === 'duration') sc.stop = { kind: 'duration', value: toDur((Number(f.durH) || 0) * 3600 + (Number(f.durM) || 0) * 60) }
   else if (f.stopMode === 'end_of_playlist') sc.stop = { kind: 'end_of_playlist' }
@@ -68,6 +73,7 @@ export function fromSchedule(sc) {
     id: sc.id, name: sc.name, enabled: sc.enabled,
     shuffle: sc.shuffle, repeat: sc.repeat, volume: sc.volume,
     fadeIn: parseDur(sc.fade_in), fadeOut: parseDur(sc.fade_out),
+    output: sc.output || '', fallback: sc.fallback_output || 'dac',
   })
   fromTrigger(sc.start, 'start', f)
   if (sc.stop.kind === 'duration') {

@@ -13,7 +13,7 @@ step() { printf '\n== %s\n' "$*"; }
 step "Packages"
 apt-get update
 apt-get install -y --no-install-recommends mpd mpc util-linux-extra i2c-tools caddy \
-	avahi-utils libnss-myhostname iw
+	avahi-utils libnss-myhostname iw bluez-alsa-utils libasound2-plugin-bluez
 # fake-hwclock fights the DS3231 (DESIGN.md §3.2).
 apt-get purge -y fake-hwclock || true
 
@@ -29,7 +29,15 @@ end='# <<< musicbox <<<'
 cp -n "$CONFIG" "$CONFIG.pre-musicbox" 2>/dev/null || true
 tmp=$(mktemp)
 awk -v b="$begin" -v e="$end" '$0==b{skip=1} !skip{print} $0==e{skip=0}' "$CONFIG" >"$tmp"
-{ echo "$begin"; cat "$here/packaging/boot/config.txt.musicbox"; echo "$end"; } >>"$tmp"
+# Keep the DAC chosen in the UI (musicbox-helper records it).
+dac=hifiberry-dac
+[ -r /etc/musicbox/dac ] && dac=$(cat /etc/musicbox/dac)
+case "$dac" in
+hifiberry-dac | hifiberry-dacplus | iqaudio-dacplus | allo-boss-dac-pcm512x-audio | justboom-dac) dacline="dtoverlay=$dac" ;;
+none) dacline="# no I2S DAC (musicbox)" ;;
+*) dacline="dtoverlay=hifiberry-dac" ;;
+esac
+{ echo "$begin"; sed "s|^dtoverlay=hifiberry-dac\$|$dacline|" "$here/packaging/boot/config.txt.musicbox"; echo "$end"; } >>"$tmp"
 if cmp -s "$tmp" "$CONFIG"; then
 	rm "$tmp"
 else
@@ -57,6 +65,9 @@ install -d -o musicbox -g audio -m 2775 /data/music
 install -d -o musicbox -g musicbox -m 0750 /data/musicbox
 install -d -o mpd -g audio -m 2775 /data/playlists
 install -d -o mpd -g audio -m 0755 /data/mpd
+# Generated MPD outputs and the test sound: written by musicboxd, read by
+# MPD (group audio).
+install -d -o musicbox -g audio -m 2750 /data/musicbox-mpd
 
 step "MPD"
 [ -e /etc/mpd.conf.orig ] || cp /etc/mpd.conf /etc/mpd.conf.orig
@@ -68,12 +79,15 @@ install -D -m 0644 "$here/packaging/journald/musicbox.conf" /etc/systemd/journal
 
 step "RTC"
 install -m 0644 "$here/packaging/udev/90-musicbox-rtc.rules" /etc/udev/rules.d/
+install -m 0644 "$here/packaging/udev/91-musicbox-rfkill.rules" /etc/udev/rules.d/
+udevadm trigger --subsystem-match=misc --sysname-match=rfkill 2>/dev/null || true
 for u in musicbox-rtc.service musicbox-rtc-save.service musicbox-rtc-save.timer; do
 	install -m 0644 "$here/packaging/systemd/$u" /etc/systemd/system/
 done
 
 step "musicboxd"
-install -m 0755 "$here/bin/musicboxd" "$here/bin/musicbox-schedule" /usr/bin/
+install -m 0755 "$here/bin/musicboxd" "$here/bin/musicbox-schedule" "$here/bin/musicbox-helper" /usr/bin/
+install -m 0644 "$here/packaging/systemd/musicbox-dac@.service" /etc/systemd/system/
 install -d -m 0755 /etc/musicbox
 [ -e /etc/musicbox/schedules.json ] ||
 	install -m 0644 "$here/schedules.example.json" /etc/musicbox/schedules.json
@@ -93,6 +107,7 @@ step "Services"
 systemctl daemon-reload
 udevadm control --reload
 systemctl enable mpd.socket musicbox-rtc-save.timer musicboxd.service
+systemctl enable --now bluealsa.service 2>/dev/null || true
 systemctl restart systemd-journald
 # Restarting mpd.socket while mpd.service runs is refused, leaving MPD
 # without socket activation (#8): stop both, then start them.

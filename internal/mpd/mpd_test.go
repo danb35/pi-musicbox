@@ -28,8 +28,14 @@ type fakeMPD struct {
 	random    bool
 	queue     []string
 	playlists map[string][]string
-	vols      []int         // every setvol, in order
+	vols      []int // every setvol, in order
+	outputs   []fakeOutput
 	changed   chan struct{} // closed and replaced on each player change
+}
+
+type fakeOutput struct {
+	name    string
+	enabled bool
 }
 
 func startFake(t *testing.T) (*fakeMPD, string) {
@@ -49,6 +55,7 @@ func startFake(t *testing.T) (*fakeMPD, string) {
 	f := &fakeMPD{
 		state: "stop", volume: 100, changed: make(chan struct{}),
 		playlists: map[string][]string{"Holiday Mix": {"a.mp3", "b.mp3"}, "Empty": {}},
+		outputs:   []fakeOutput{{"dac", true}, {"bt:AA:BB:CC:DD:EE:FF", false}},
 	}
 	go func() {
 		for {
@@ -148,6 +155,17 @@ func (f *fakeMPD) serve(c net.Conn) {
 				reply += fmt.Sprintf("file: %s\nPos: %d\nId: %d\n", s, i, i+1)
 			}
 			reply += "OK\n"
+		case "add":
+			f.queue = append(f.queue, a[1])
+		case "outputs":
+			reply = ""
+			for i, o := range f.outputs {
+				reply += fmt.Sprintf("outputid: %d\noutputname: %s\noutputenabled: %d\n", i, o.name, b2i(o.enabled))
+			}
+			reply += "OK\n"
+		case "enableoutput", "disableoutput":
+			i, _ := strconv.Atoi(a[1])
+			f.outputs[i].enabled = a[0] == "enableoutput"
 		case "random":
 			f.random = a[1] == "1"
 		case "repeat", "single", "consume":
@@ -371,5 +389,36 @@ func TestFadeTo(t *testing.T) {
 	_, _, vols, _ := f.snapshot()
 	if len(vols) < 3 {
 		t.Errorf("no ramp: %v", vols)
+	}
+}
+
+func TestPlayFilesOnChosenOutput(t *testing.T) {
+	f, sock := startFake(t)
+	c := New(sock)
+	err := c.Play(context.Background(), scheduler.PlayRequest{
+		Files: []string{"file:///data/musicbox-mpd/test-sound.wav"}, Volume: 50, Output: "bt:AA:BB:CC:DD:EE:FF",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.queue) != 1 || f.queue[0] != "file:///data/musicbox-mpd/test-sound.wav" || f.state != "play" {
+		t.Errorf("queue %v state %s", f.queue, f.state)
+	}
+	if f.outputs[0].enabled || !f.outputs[1].enabled {
+		t.Errorf("outputs %+v", f.outputs)
+	}
+}
+
+func TestPlayUnknownOutputStillPlays(t *testing.T) {
+	f, sock := startFake(t)
+	c := New(sock)
+	err := c.Play(context.Background(), scheduler.PlayRequest{Playlist: "Holiday Mix", Volume: 50, Output: "usb:Gone"})
+	if err == nil || !strings.Contains(err.Error(), "isn't configured") {
+		t.Errorf("err %v", err)
+	}
+	if s, _, _, _ := f.snapshot(); s != "play" {
+		t.Error("didn't play")
 	}
 }

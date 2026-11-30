@@ -3,6 +3,7 @@
   import { api } from '../lib/api.js'
   import { fmtTime } from '../lib/format.js'
   import WifiSettings from './WifiSettings.svelte'
+  import SpeakerSettings from './SpeakerSettings.svelte'
 
   let sys = $state(null)
   let form = $state(null)
@@ -84,6 +85,8 @@
 {#if saved}<div class="banner">Saved.</div>{/if}
 
 {#if form}
+  <SpeakerSettings />
+
   <WifiSettings />
 
   <a class="card linkcard row" href="#/power">
