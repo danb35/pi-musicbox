@@ -20,7 +20,18 @@ type Switch interface {
 const (
 	DefaultLead = 1500 * time.Millisecond
 	DefaultHold = 30 * time.Second
+	// rampUp restores the volume after the amp comes on under playback
+	// that's already running.
+	rampUp = 2 * time.Second
 )
+
+// Mixer is a player whose volume the amp can control (mpd.Client). With
+// it, the amp never comes on into full-volume audio.
+type Mixer interface {
+	Volume(ctx context.Context) (int, error)
+	SetVolume(ctx context.Context, v int) error
+	FadeTo(ctx context.Context, v int, d time.Duration) error
+}
 
 // AmpPlayer wraps a Player so the amp follows playback: on Lead before
 // a scheduled or manual start (the amp settles, then the fade-in starts
@@ -121,16 +132,47 @@ func (a *AmpPlayer) Playing(ctx context.Context) (bool, error) {
 		return playing, err
 	}
 	a.mu.Lock()
+	switchOn := false
 	if playing {
 		a.cancelOff()
-		if !a.on {
-			a.set(true) // someone else started playback
-		}
+		switchOn = !a.on
 	} else {
 		a.armOff()
 	}
 	a.mu.Unlock()
+	if switchOn {
+		// Something is playing with the amp off: another client started
+		// it, or a previous musicboxd process did and switched the amp off
+		// as it exited (#4).
+		a.onUnderPlayback(ctx)
+	}
 	return playing, nil
+}
+
+// onUnderPlayback switches the amp on while audio is already playing:
+// mute, amp on, wait for it to settle, then ramp the volume back.
+func (a *AmpPlayer) onUnderPlayback(ctx context.Context) {
+	m, ok := a.Player.(Mixer)
+	vol := 0
+	if ok {
+		var err error
+		if vol, err = m.Volume(ctx); err != nil || vol <= 0 || m.SetVolume(ctx, 0) != nil {
+			ok = false
+		}
+	}
+	a.mu.Lock()
+	a.set(true)
+	a.mu.Unlock()
+	if !ok {
+		return
+	}
+	select {
+	case <-ctx.Done():
+	case <-time.After(a.lead):
+	}
+	if err := m.FadeTo(ctx, vol, rampUp); err != nil {
+		a.log.Warn("restoring volume after amp on", "err", err)
+	}
 }
 
 // Off switches the amp off now, cancelling any pending timer.

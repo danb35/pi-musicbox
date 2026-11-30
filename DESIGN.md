@@ -388,8 +388,13 @@ Global settings that affect all schedules:
   playlist, another client pressing stop) ends that window for the night:
   the reconciler doesn't fight it or retry every tick. A missing MPD is
   different: it retries every 5 s and starts the show when MPD is back.
-- A daemon restart mid-show starts the playlist again from the top (MPD
-  isn't asked what it was playing). Which windows already finished is kept
+- A daemon restart mid-show carries on: if MPD is already playing exactly
+  the window's stored playlist, the reconciler adopts it instead of
+  restarting it. The amp still goes off when the old process exits (§9.2).
+  The new one mutes MPD, switches the amp on, waits the lead time and
+  ramps the volume back over 2 s, so the amp never comes on into
+  full-volume audio. Measured on the Pi: about 0.2 s with the amp off,
+  then 3.5 s back to full volume. Which windows already finished is kept
   in memory only, so after a reboot a show that ended early (playlist ran
   out) would start again if its window is still open. Persist this with the
   SQLite store (Phase 2).

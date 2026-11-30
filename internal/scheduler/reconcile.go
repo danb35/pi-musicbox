@@ -26,6 +26,9 @@ type Player interface {
 	Play(ctx context.Context, req PlayRequest) error
 	// Stop fades out over fadeOut and stops.
 	Stop(ctx context.Context, fadeOut time.Duration) error
+	// PlayingPlaylist reports whether the player is playing exactly the
+	// stored playlist name (e.g. one a previous daemon process started).
+	PlayingPlaylist(ctx context.Context, name string) (bool, error)
 }
 
 // Config is the scheduler's share of the device settings.
@@ -217,7 +220,17 @@ func (r *Reconciler) step(ctx context.Context, now time.Time) time.Time {
 		w := *st.Window
 		if r.current == nil || r.current.key != w.Key() {
 			s := ScheduleByID(cfg.Schedules, w.ScheduleID)
-			r.start(ctx, playing{key: w.Key(), stop: w.Stop, fadeOut: time.Duration(s.FadeOut)}, PlayRequest{
+			p := playing{key: w.Key(), stop: w.Stop, fadeOut: time.Duration(s.FadeOut)}
+			if r.current == nil && isPlaying {
+				// Already playing this window's playlist, e.g. after a
+				// daemon restart: carry on rather than restart it (#4).
+				if ok, err := r.player.PlayingPlaylist(ctx, s.Playlist); err == nil && ok {
+					r.log.Info("adopting playback", "what", p.key, "playlist", s.Playlist)
+					r.current = &p
+					break
+				}
+			}
+			r.start(ctx, p, PlayRequest{
 				Playlist: s.Playlist,
 				Shuffle:  s.Shuffle,
 				Repeat:   s.Repeat,
