@@ -7,6 +7,7 @@
   import Playlists from './pages/Playlists.svelte'
   import Schedules from './pages/Schedules.svelte'
   import Settings from './pages/Settings.svelte'
+  import AskDialog from './lib/AskDialog.svelte'
 
   const tabs = [
     { id: 'home', label: 'Home', icon: 'M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z' },
@@ -40,6 +41,8 @@
     </a>
   {/each}
 </nav>
+
+<AskDialog />
 
 <style>
   header {

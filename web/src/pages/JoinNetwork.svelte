@@ -1,4 +1,5 @@
 <script>
+  import { ask } from '../lib/ask.svelte.js'
   // Pick a Wi-Fi network from a scan (or type a hidden one) and join it.
   // Used on Home when the setup hotspot is on (the captive portal) and in
   // Settings.
@@ -39,7 +40,7 @@
     const ssid = pick.ssid.trim()
     if (!ssid) { error = 'Enter the network name.'; return }
     if (pick.secured && (psk.length < 8 || psk.length > 63)) { error = 'Wi-Fi passwords are 8–63 characters.'; return }
-    if (!confirm(`The music box will now join “${ssid}”.\n\nReconnect your phone to “${ssid}” and go to http://${host}.local\n\nIf it can't join within 30 seconds it goes back to how it was.`)) return
+    if (!(await ask(`The music box will now join “${ssid}”.\n\nReconnect your phone to “${ssid}” and go to http://${host}.local\n\nIf it can't join within 30 seconds it goes back to how it was.`, { ok: `Join ${ssid}` }))) return
     try {
       await api.post('/wifi/connect', { ssid, psk: pick.secured ? psk : '' })
       onJoined(ssid, host)
@@ -55,16 +56,15 @@
 {#if pick}
   <div class="stack">
     {#if pick.manual}
-      <input type="text" placeholder="Network name" bind:value={pick.ssid} class="wide" aria-label="Network name" autocapitalize="off" autocorrect="off" />
+      <input type="text" placeholder="Network name" bind:value={pick.ssid} class="wide big" aria-label="Network name" autocapitalize="off" autocorrect="off" />
       <label class="check"><input type="checkbox" bind:checked={pick.secured} /> Needs a password</label>
     {:else}
       <p><strong>{pick.ssid}</strong></p>
     {/if}
     {#if pick.secured}
-      <div class="row">
-        <input type={showPsk ? 'text' : 'password'} placeholder="Wi-Fi password" bind:value={psk} class="grow" aria-label="Wi-Fi password" autocomplete="off" autocapitalize="off" />
-        <button class="small" onclick={() => (showPsk = !showPsk)}>{showPsk ? 'Hide' : 'Show'}</button>
-      </div>
+      <input type={showPsk ? 'text' : 'password'} placeholder="Wi-Fi password" bind:value={psk} class="wide big" aria-label="Wi-Fi password"
+        autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
+      <label class="check"><input type="checkbox" bind:checked={showPsk} /> Show password</label>
     {/if}
     <div class="row">
       <button class="primary grow" onclick={join}>Join</button>
@@ -101,6 +101,7 @@
 
 <style>
   .wide { width: 100%; }
+  .big { min-height: 56px; font-size: 1.15rem; }
   .pick {
     justify-content: flex-start;
     text-align: left;

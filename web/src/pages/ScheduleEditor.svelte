@@ -1,4 +1,5 @@
 <script>
+  import { ask } from '../lib/ask.svelte.js'
   import { live } from '../lib/live.svelte.js'
   import { api } from '../lib/api.js'
   import { go } from '../lib/router.svelte.js'
@@ -70,7 +71,7 @@
   }
 
   async function remove() {
-    if (!confirm(`Delete the schedule “${form.name}”?`)) return
+    if (!(await ask(`Delete the schedule “${form.name}”?`, { ok: 'Delete', danger: true }))) return
     try { await api.del('/schedules/' + form.id); go('schedules') } catch (e) { error = e.message }
   }
 </script>

@@ -1,4 +1,5 @@
 <script>
+  import { ask } from '../lib/ask.svelte.js'
   import { api } from '../lib/api.js'
   import { fmtTime } from '../lib/format.js'
   import WifiSettings from './WifiSettings.svelte'
@@ -43,7 +44,7 @@
       return
     }
     if (name === sys.hostname) return
-    if (!confirm(`Rename the music box to “${name}”? It will be at http://${name}.local from now on.`)) return
+    if (!(await ask(`Rename the music box to “${name}”? It will be at http://${name}.local from now on.`, { ok: 'Rename' }))) return
     renaming = true
     try {
       await api.put('/system/hostname', { hostname: name })

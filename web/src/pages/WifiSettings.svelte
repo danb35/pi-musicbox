@@ -1,4 +1,5 @@
 <script>
+  import { ask } from '../lib/ask.svelte.js'
   import { live } from '../lib/live.svelte.js'
   import { api, enc } from '../lib/api.js'
   import JoinNetwork from './JoinNetwork.svelte'
@@ -25,19 +26,19 @@
 
   async function forget(k) {
     const current = st?.connection === k.name
-    if (!confirm(`Forget “${k.ssid || k.name}”?${current ? ' The music box is connected to it now and will drop off it.' : ''}`)) return
+    if (!(await ask(`Forget “${k.ssid || k.name}”?${current ? ' The music box is connected to it now and will drop off it.' : ''}`, { ok: 'Forget', danger: true }))) return
     try { await api.del('/wifi/known/' + enc(k.name)); load() } catch (e) { error = e.message }
   }
 
   async function saveHotspot() {
     error = ''
     if (hotspot.psk.length < 8) { error = 'The hotspot password needs at least 8 characters.'; return }
-    if (st?.mode === 'hotspot' && !confirm('The hotspot restarts with the new settings; phones on it have to reconnect.')) return
+    if (st?.mode === 'hotspot' && !(await ask('The hotspot restarts with the new settings; phones on it have to reconnect.', { ok: 'Save' }))) return
     try { await api.put('/wifi/hotspot', hotspot); notice = 'Hotspot settings saved.' } catch (e) { error = e.message }
   }
 
   async function startHotspot() {
-    if (!confirm(`Start the setup hotspot “${wifi.hotspot.ssid}” now? The music box leaves ${st?.ssid ? '“' + st.ssid + '”' : 'its network'}; join the hotspot (password “${wifi.hotspot.psk}”) and go to http://10.42.0.1/`)) return
+    if (!(await ask(`Start the setup hotspot “${wifi.hotspot.ssid}” now? The music box leaves ${st?.ssid ? '“' + st.ssid + '”' : 'its network'}; join the hotspot (password “${wifi.hotspot.psk}”) and go to http://10.42.0.1/`, { ok: 'Start hotspot' }))) return
     try { await api.post('/wifi/hotspot/start'); notice = `Starting hotspot “${wifi.hotspot.ssid}”…` } catch (e) { error = e.message }
   }
 
