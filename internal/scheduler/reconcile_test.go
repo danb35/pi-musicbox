@@ -11,6 +11,7 @@ import (
 
 type fakePlayer struct {
 	playing  bool
+	playlist string // what's playing, for PlayingPlaylist
 	down     bool
 	failPlay bool // Play "succeeds" but nothing plays (e.g. empty playlist)
 	plays    []PlayRequest
@@ -32,7 +33,15 @@ func (f *fakePlayer) Play(_ context.Context, req PlayRequest) error {
 	}
 	f.plays = append(f.plays, req)
 	f.playing = !f.failPlay
+	f.playlist = req.Playlist
 	return nil
+}
+
+func (f *fakePlayer) PlayingPlaylist(_ context.Context, name string) (bool, error) {
+	if f.down {
+		return false, errDown
+	}
+	return f.playing && f.playlist == name, nil
 }
 
 func (f *fakePlayer) Stop(_ context.Context, fade time.Duration) error {
@@ -241,5 +250,24 @@ func TestRunWakesAndExits(t *testing.T) {
 	cancel()
 	if err := <-done; !errors.Is(err, context.Canceled) {
 		t.Errorf("Run returned %v", err)
+	}
+}
+
+func TestReconcileAdoptsPlaybackAfterRestart(t *testing.T) {
+	h := newHarness(t, show())
+	h.p.playing, h.p.playlist = true, "Holiday Mix" // left playing by the previous process
+	h.at(day, 18, 0)
+	h.wantCalls(0, 0)
+	h.at(day, 21, 0) // and it's still ours to stop
+	h.wantCalls(0, 1)
+}
+
+func TestReconcileDoesNotAdoptOtherPlayback(t *testing.T) {
+	h := newHarness(t, show())
+	h.p.playing, h.p.playlist = true, "Something else"
+	h.at(day, 18, 0)
+	h.wantCalls(1, 0)
+	if h.p.plays[0].Playlist != "Holiday Mix" {
+		t.Errorf("played %+v", h.p.plays[0])
 	}
 }

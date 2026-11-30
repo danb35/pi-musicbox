@@ -2,6 +2,7 @@ package power
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"sync"
@@ -52,6 +53,8 @@ func (p *fakePlayer) Stop(context.Context, time.Duration) error {
 	p.playing = false
 	return nil
 }
+
+func (p *fakePlayer) PlayingPlaylist(context.Context, string) (bool, error) { return false, nil }
 
 func (p *fakePlayer) set(v bool) { p.mu.Lock(); p.playing = v; p.mu.Unlock() }
 
@@ -140,5 +143,50 @@ func TestAmpOff(t *testing.T) {
 	a.Off()
 	if a.On() {
 		t.Fatal("Off didn't switch off")
+	}
+}
+
+// mixerPlayer records the volume and amp state it sees.
+type mixerPlayer struct {
+	fakePlayer
+	vol    int
+	events []string
+}
+
+func (m *mixerPlayer) amp() string {
+	m.sw.mu.Lock()
+	defer m.sw.mu.Unlock()
+	if m.sw.log[len(m.sw.log)-1] {
+		return "on"
+	}
+	return "off"
+}
+
+func (m *mixerPlayer) Volume(context.Context) (int, error) { return m.vol, nil }
+func (m *mixerPlayer) SetVolume(_ context.Context, v int) error {
+	m.vol = v
+	m.events = append(m.events, fmt.Sprintf("vol=%d amp=%s", v, m.amp()))
+	return nil
+}
+func (m *mixerPlayer) FadeTo(_ context.Context, v int, _ time.Duration) error {
+	m.vol = v
+	m.events = append(m.events, fmt.Sprintf("fade=%d amp=%s", v, m.amp()))
+	return nil
+}
+
+func TestAmpComesOnMutedUnderPlayback(t *testing.T) {
+	sw := &fakeSwitch{}
+	m := &mixerPlayer{fakePlayer: fakePlayer{sw: sw, playing: true}, vol: 70}
+	a := NewAmpPlayer(m, sw, lead, hold, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	t0 := time.Now()
+	if ok, _ := a.Playing(context.Background()); !ok || !a.On() {
+		t.Fatal("amp not on under playback")
+	}
+	if time.Since(t0) < lead {
+		t.Error("no settle time before restoring volume")
+	}
+	want := []string{"vol=0 amp=off", "fade=70 amp=on"}
+	if fmt.Sprint(m.events) != fmt.Sprint(want) {
+		t.Errorf("events %v, want %v", m.events, want)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -124,6 +125,72 @@ func (c *Client) Stop(ctx context.Context, fadeOut time.Duration) error {
 			}
 		}
 		return fadeErr
+	})
+}
+
+// PlayingPlaylist reports whether MPD is playing and its queue holds
+// exactly the songs of the stored playlist name, in any order.
+func (c *Client) PlayingPlaylist(ctx context.Context, name string) (bool, error) {
+	var match bool
+	err := c.with(func(conn *gompd.Client) error {
+		st, err := conn.Status()
+		if err != nil || st["state"] != "play" {
+			return err
+		}
+		want, err := conn.PlaylistContents(name)
+		if err != nil {
+			return err
+		}
+		have, err := conn.PlaylistInfo(-1, -1)
+		if err != nil {
+			return err
+		}
+		match = len(want) > 0 && slices.Equal(files(want), files(have))
+		return nil
+	})
+	return match, err
+}
+
+func files(songs []gompd.Attrs) []string {
+	out := make([]string, len(songs))
+	for i, s := range songs {
+		out[i] = s["file"]
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Volume returns MPD's current volume (0–100).
+func (c *Client) Volume(ctx context.Context) (int, error) {
+	vol := -1
+	err := c.with(func(conn *gompd.Client) error {
+		st, err := conn.Status()
+		if err != nil {
+			return err
+		}
+		vol, err = strconv.Atoi(st["volume"])
+		return err
+	})
+	return vol, err
+}
+
+// SetVolume sets MPD's volume.
+func (c *Client) SetVolume(ctx context.Context, v int) error {
+	return c.with(func(conn *gompd.Client) error { return conn.SetVolume(v) })
+}
+
+// FadeTo ramps the volume from where it is to v over d.
+func (c *Client) FadeTo(ctx context.Context, v int, d time.Duration) error {
+	return c.with(func(conn *gompd.Client) error {
+		st, err := conn.Status()
+		if err != nil {
+			return err
+		}
+		from, err := strconv.Atoi(st["volume"])
+		if err != nil {
+			return err
+		}
+		return fade(ctx, conn, from, v, d)
 	})
 }
 

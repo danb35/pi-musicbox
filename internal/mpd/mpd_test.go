@@ -131,6 +131,23 @@ func (f *fakeMPD) serve(c net.Conn) {
 			} else {
 				f.queue = append(f.queue, pl...)
 			}
+		case "listplaylistinfo", "listplaylist":
+			pl, ok := f.playlists[a[1]]
+			if !ok {
+				reply = "ACK [50@0] {listplaylistinfo} No such playlist\n"
+				break
+			}
+			reply = ""
+			for _, s := range pl {
+				reply += "file: " + s + "\n"
+			}
+			reply += "OK\n"
+		case "playlistinfo":
+			reply = ""
+			for i, s := range f.queue {
+				reply += fmt.Sprintf("file: %s\nPos: %d\nId: %d\n", s, i, i+1)
+			}
+			reply += "OK\n"
 		case "random":
 			f.random = a[1] == "1"
 		case "repeat", "single", "consume":
@@ -313,5 +330,46 @@ func TestReconcilerEndToEnd(t *testing.T) {
 	waitState("stop")
 	if st := r.State(); st.Reason != scheduler.ReasonManual || st.Playing {
 		t.Errorf("state %+v", st)
+	}
+}
+
+func TestPlayingPlaylist(t *testing.T) {
+	f, sock := startFake(t)
+	c := New(sock)
+	ctx := context.Background()
+	check := func(name string, want bool) {
+		t.Helper()
+		got, err := c.PlayingPlaylist(ctx, name)
+		if err != nil || got != want {
+			t.Errorf("PlayingPlaylist(%q) = %v, %v; want %v", name, got, err, want)
+		}
+	}
+	check("Holiday Mix", false) // stopped
+	if err := c.Play(ctx, scheduler.PlayRequest{Playlist: "Holiday Mix", Volume: 50}); err != nil {
+		t.Fatal(err)
+	}
+	check("Holiday Mix", true)
+	f.mu.Lock()
+	f.playlists["Other"] = []string{"a.mp3"}
+	f.mu.Unlock()
+	check("Other", false)
+}
+
+func TestFadeTo(t *testing.T) {
+	f, sock := startFake(t)
+	c := New(sock)
+	ctx := context.Background()
+	if err := c.SetVolume(ctx, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.FadeTo(ctx, 60, 600*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := c.Volume(ctx); v != 60 || err != nil {
+		t.Errorf("volume %d, %v", v, err)
+	}
+	_, _, vols, _ := f.snapshot()
+	if len(vols) < 3 {
+		t.Errorf("no ramp: %v", vols)
 	}
 }
