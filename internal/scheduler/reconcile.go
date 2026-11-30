@@ -72,6 +72,13 @@ type Reconciler struct {
 	finished map[string]time.Time // window key → window stop, for pruning
 	state    State
 
+	// OnFinished, if set, is called when a window ends early, so it can
+	// be persisted across reboots; it runs with the reconciler locked and
+	// must not call back into it. OnState, if set, is called (unlocked)
+	// after every evaluation. Set both before Run.
+	OnFinished func(key string, stop time.Time)
+	OnState    func(State)
+
 	// Touched only by the Run goroutine.
 	current *playing // what we started and believe is playing; nil if none
 }
@@ -194,7 +201,7 @@ func (r *Reconciler) step(ctx context.Context, now time.Time) time.Time {
 				r.override = nil
 			}
 		} else {
-			r.finished[c.key] = c.stop
+			r.markFinished(c.key, c.stop)
 		}
 		r.current = nil
 	}
@@ -208,6 +215,9 @@ func (r *Reconciler) step(ctx context.Context, now time.Time) time.Time {
 	cfg, manual := r.cfg, r.manual
 	manualKey := fmt.Sprintf("manual#%d", r.manualN)
 	r.mu.Unlock()
+	if r.OnState != nil {
+		r.OnState(st)
+	}
 
 	switch {
 	case st.Playing && st.Reason == ReasonManual:
@@ -284,10 +294,46 @@ func (r *Reconciler) start(ctx context.Context, p playing, req PlayRequest) {
 		if p.manual {
 			r.override = nil
 		} else {
-			r.finished[p.key] = p.stop
+			r.markFinished(p.key, p.stop)
 		}
 		r.mu.Unlock()
 	}
+}
+
+// RestoreFinished loads windows that ended early before a restart, so
+// they don't start again (e.g. a playlist that ran out). Call before Run.
+func (r *Reconciler) RestoreFinished(m map[string]time.Time) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for k, v := range m {
+		r.finished[k] = v
+	}
+}
+
+// markFinished records a window that ended early; r.mu must be held.
+func (r *Reconciler) markFinished(key string, stop time.Time) {
+	r.finished[key] = stop
+	if r.OnFinished != nil {
+		r.OnFinished(key, stop)
+	}
+}
+
+// Override returns the manual override in force, if any.
+func (r *Reconciler) Override() *Override {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.override == nil {
+		return nil
+	}
+	o := *r.override
+	return &o
+}
+
+// Config returns the current configuration.
+func (r *Reconciler) Config() Config {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.cfg
 }
 
 func capVolume(v, max int) int {
