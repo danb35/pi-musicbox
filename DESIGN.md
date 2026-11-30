@@ -282,8 +282,12 @@ Timezones come from the system tzdata (`time.LoadLocation`); embed
 
 ### 5.3 Process model
 
-- Runs as system user `musicbox` (group `audio`), via systemd unit.
-- Listens on a unix socket `/run/musicbox/api.sock` (Caddy proxies to it).
+- Runs as system user `musicbox` (group `musicbox`; supplementary `audio`,
+  `gpio`, `i2c`), via systemd unit.
+- Listens on a unix socket `/run/musicbox/api.sock`, mode 0660 in a 0750
+  directory. Caddy proxies to it and is a member of group `musicbox`.
+  `musicboxd -listen 127.0.0.1:8080 -web web/dist` serves API and UI
+  directly for development.
 - Talks to MPD over `/run/mpd/socket`.
 - Privileged actions via **polkit rules** for the `musicbox` user:
   NetworkManager, BlueZ, `org.freedesktop.hostname1`,
@@ -299,6 +303,7 @@ GET    /api/status                     now playing, volume, output, next event, 
 GET    /api/events                     SSE stream (driven by MPD idle + scheduler)
 POST   /api/play        {playlist, shuffle?, volume?}
 POST   /api/stop
+POST   /api/resume                     clear a manual override (§6.4)
 POST   /api/volume      {level}
 GET    /api/library     ?q=
 POST   /api/library     multipart upload (one file per request; progress client-side)
@@ -307,6 +312,7 @@ GET    /api/playlists               POST /api/playlists
 PUT    /api/playlists/{name}        DELETE /api/playlists/{name}
 GET    /api/schedules               POST /api/schedules
 PUT    /api/schedules/{id}          DELETE /api/schedules/{id}
+POST   /api/schedules/{id}/run      play its playlist now, as a manual Play
 GET    /api/schedules/preview       ?days=7  → resolved start/stop times
 GET    /api/wifi                    known + scanned networks, current state
 POST   /api/wifi/connect {ssid, psk}
@@ -322,6 +328,28 @@ POST   /api/system/time  {browser_time}   (only applied if clock unsynced, §6.5
 POST   /api/system/reboot
 POST   /api/auth/login   {pin}      (only when a PIN is set)
 ```
+
+Implemented in Phase 2 (`internal/api`): status, events, play/stop/resume/
+volume, library, playlists, schedules (+ preview and run), and
+`GET/PUT /api/system` for location, quiet hours and max volume (hostname and
+clock come with Phase 3). Conventions:
+
+- JSON in and out; unknown fields are rejected. Errors are
+  `{"error": "..."}` with 400 (invalid input), 404, 409 or 500.
+- `GET /api/events` sends a full `status` event on connect and after every
+  change: player, mixer, playlists, library, schedules, settings. Bursts
+  are coalesced (150 ms). It also sends a heartbeat comment every 25 s.
+- `POST /api/play` checks the playlist exists. Volume defaults to the
+  current volume, repeat to on. `POST /api/volume` is capped at
+  `max_volume`.
+- Renaming a playlist updates the schedules that use it. Deleting one that
+  schedules use is refused (409), listing them.
+- Uploads go to the top of `/data/music` with sanitized names. Only audio
+  extensions are accepted, a name clash gets " (2)", and the free-space
+  check runs before writing. Each upload is written to a temp file, fsynced
+  and renamed. Deleting a song removes it from every playlist first and
+  returns their names (§7.3).
+- The preview flags windows that overlap another or touch quiet hours.
 
 ---
 
@@ -913,6 +941,7 @@ DESIGN.md
 | 2026-11-30 | `musicboxd` Phase 1: reconcile loop (`internal/scheduler`) driving MPD (`internal/mpd`, gompd) from a JSON schedule file reloaded on SIGHUP, until the SQLite store and API exist. Reconciler only stops its own playback; self-ended playback ends the window (§6.2) |
 | 2026-11-30 | Amp switch on GPIO17 via the GPIO character device (go-gpiocdev), following MPD playback with 1.5 s lead and 30 s hold; released as input with pull-down on exit, plus `pinctrl` in `ExecStopPost`. OS setup is a re-runnable `install-pi.sh` from a `make dist` tarball; RTC handled by a udev-triggered `hwclock --hctosys` and an hourly NTP-gated `--systohc` |
 | 2026-11-30 | Phase 2 store: SQLite at `/data/musicbox/musicbox.db`, schedules as JSON documents; location may be unset (solar schedules then skipped with a warning) |
+| 2026-11-30 | Phase 2 API on a unix socket (group `musicbox`, Caddy joins it); SSE carries full status snapshots; playlist renames follow into schedules, deletes of in-use playlists refused |
 | 2026-11-29 | Battery is ABKpower 12 V 20 Ah (~205 Wh usable, 20 A BMS, no data port, no low-temp charge cutoff listed); no freezing expected, so no cold-charge hardware; INA226 shunt (see 11-30 entry); re-anchor voltage defaults to 14.0 V until the controller's values are known |
 
 ## 16. Open questions

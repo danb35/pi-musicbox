@@ -259,7 +259,20 @@ func (c *ClockTime) UnmarshalJSON(b []byte) error {
 // Duration is a time.Duration that encodes to JSON as "4h", "-15m", "30s".
 type Duration time.Duration
 
-func (d Duration) MarshalJSON() ([]byte, error) { return json.Marshal(time.Duration(d).String()) }
+func (d Duration) MarshalJSON() ([]byte, error) { return json.Marshal(d.String()) }
+
+// String is time.Duration's form without zero trailing units: "2h", not
+// "2h0m0s"; "-15m", not "-15m0s".
+func (d Duration) String() string {
+	s := time.Duration(d).String()
+	if strings.HasSuffix(s, "m0s") {
+		s = strings.TrimSuffix(s, "0s")
+	}
+	if strings.HasSuffix(s, "h0m") {
+		s = strings.TrimSuffix(s, "0m")
+	}
+	return s
+}
 
 func (d *Duration) UnmarshalJSON(b []byte) error {
 	var s string
@@ -289,3 +302,6 @@ func (q QuietHours) contains(t time.Time) bool {
 	}
 	return x >= f || x < e
 }
+
+// InQuietHours reports whether wall-clock time t is inside q.
+func InQuietHours(q QuietHours, t time.Time) bool { return q.contains(t) }

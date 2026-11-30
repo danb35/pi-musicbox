@@ -269,7 +269,7 @@ func TestWatchReportsChanges(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	events := make(chan struct{}, 10)
-	go c.Watch(ctx, slog.New(slog.NewTextHandler(io.Discard, nil)), func() { events <- struct{}{} })
+	go c.Watch(ctx, slog.New(slog.NewTextHandler(io.Discard, nil)), func(string) { events <- struct{}{} }, "player")
 
 	wait := func(what string) {
 		t.Helper()
@@ -307,7 +307,7 @@ func TestReconcilerEndToEnd(t *testing.T) {
 	r := scheduler.NewReconciler(c, cfg, log)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go c.Watch(ctx, log, r.Wake)
+	go c.Watch(ctx, log, func(string) { r.Wake() }, "player")
 	go r.Run(ctx)
 
 	waitState := func(want string) {

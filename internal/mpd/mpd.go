@@ -213,15 +213,18 @@ func fade(ctx context.Context, conn *gompd.Client, from, to int, d time.Duration
 	return conn.SetVolume(to)
 }
 
-// Watch calls onChange whenever MPD's player state changes, reconnecting
-// with backoff if MPD goes away. It returns when ctx is cancelled.
-func (c *Client) Watch(ctx context.Context, log *slog.Logger, onChange func()) {
+// Watch calls onChange with the MPD subsystem name ("player", "mixer",
+// "stored_playlist", "database", ...) whenever one of subsystems changes,
+// and with "" after each (re)connect, since anything may have changed
+// while disconnected. It reconnects with backoff if MPD goes away, and
+// returns when ctx is cancelled.
+func (c *Client) Watch(ctx context.Context, log *slog.Logger, onChange func(subsystem string), subsystems ...string) {
 	backoff := time.Second
 	for ctx.Err() == nil {
-		w, err := gompd.NewWatcher(c.network, c.addr, "", "player")
+		w, err := gompd.NewWatcher(c.network, c.addr, "", subsystems...)
 		if err == nil {
 			backoff = time.Second
-			onChange() // state may have changed while disconnected
+			onChange("")
 			err = watch(ctx, w, onChange)
 			w.Close()
 		}
@@ -238,16 +241,16 @@ func (c *Client) Watch(ctx context.Context, log *slog.Logger, onChange func()) {
 	}
 }
 
-func watch(ctx context.Context, w *gompd.Watcher, onChange func()) error {
+func watch(ctx context.Context, w *gompd.Watcher, onChange func(string)) error {
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
-		case _, ok := <-w.Event:
+		case ev, ok := <-w.Event:
 			if !ok {
 				return errors.New("watcher closed")
 			}
-			onChange()
+			onChange(ev)
 		case err, ok := <-w.Error:
 			if !ok {
 				return errors.New("watcher closed")
