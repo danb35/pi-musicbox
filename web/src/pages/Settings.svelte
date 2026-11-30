@@ -86,6 +86,11 @@
 {#if form}
   <WifiSettings />
 
+  <a class="card linkcard row" href="#/power">
+    <span class="grow"><strong>Battery</strong><br /><span class="muted small">Charge, history and low-battery settings</span></span>
+    <span class="muted">›</span>
+  </a>
+
   <section class="card stack">
     <h2>Device name</h2>
     <p class="muted small">The music box is at <strong>http://{sys.hostname}.local</strong> on your Wi-Fi.</p>
@@ -141,5 +146,6 @@
 
 <style>
   .wide { width: 100%; }
+  .linkcard { color: inherit; text-decoration: none; display: flex; }
   label input[type="text"] { width: 100%; }
 </style>

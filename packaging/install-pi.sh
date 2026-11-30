@@ -47,6 +47,10 @@ if ! grep -q '^hosts:.*myhostname' /etc/nsswitch.conf; then
 fi
 sed -i '/^127\.0\.1\.1[[:space:]]/d' /etc/hosts
 
+step "Battery monitor (I2C)"
+install -m 0644 "$here/packaging/modules-load.d/musicbox.conf" /etc/modules-load.d/musicbox.conf
+modprobe i2c-dev || true
+
 step "Data directories"
 install -d -m 0755 /data
 install -d -o musicbox -g audio -m 2775 /data/music

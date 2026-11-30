@@ -35,6 +35,9 @@ type statusJSON struct {
 
 	Hostname string           `json:"hostname,omitempty"`
 	Wifi     *netwatch.Status `json:"wifi,omitempty"`
+	Battery  *batteryJSON     `json:"battery,omitempty"` // absent without a monitor
+	// BatteryReason explains a battery restriction on schedules.
+	BatteryReason string `json:"battery_reason,omitempty"`
 }
 
 func (s *Server) status(ctx context.Context) statusJSON {
@@ -72,6 +75,10 @@ func (s *Server) status(ctx context.Context) statusJSON {
 		}
 	}
 	out.Hostname = s.hostname()
+	out.Battery = s.battery()
+	if out.Battery != nil && out.Battery.Level.String() != "normal" {
+		out.BatteryReason = out.Battery.Reason
+	}
 	if s.Net != nil {
 		ws := s.Net.Status()
 		out.Wifi = &ws

@@ -41,6 +41,14 @@ var migrations = []string{
 		key  TEXT PRIMARY KEY,
 		stop INTEGER NOT NULL
 	);`,
+	// Battery history: one row per minute, 30 days (§9.3).
+	`CREATE TABLE power_minutes (
+		ts    INTEGER PRIMARY KEY, -- Unix seconds, start of the minute
+		volts REAL NOT NULL,
+		amps  REAL NOT NULL,       -- > 0 discharging
+		soc   REAL,                -- 0–1, NULL while estimating
+		temp  REAL                 -- °C, NULL without a sensor
+	);`,
 }
 
 // Open opens (creating if needed) and migrates the database at path.
@@ -320,4 +328,50 @@ func (s *Store) SetJSON(ctx context.Context, key string, v any) error {
 		`INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
 		key, string(data))
 	return err
+}
+
+// PowerMinute is one minute of averaged battery readings.
+type PowerMinute struct {
+	At    time.Time `json:"t"`
+	Volts float64   `json:"v"`
+	Amps  float64   `json:"a"`
+	SoC   *float64  `json:"soc,omitempty"`
+	Temp  *float64  `json:"temp,omitempty"`
+}
+
+// historyDays is how long power history is kept.
+const historyDays = 30
+
+// AddPowerMinute stores one minute and prunes rows older than 30 days.
+func (s *Store) AddPowerMinute(ctx context.Context, m PowerMinute) error {
+	if _, err := s.db.ExecContext(ctx,
+		`INSERT OR REPLACE INTO power_minutes (ts, volts, amps, soc, temp) VALUES (?, ?, ?, ?, ?)`,
+		m.At.Unix(), m.Volts, m.Amps, m.SoC, m.Temp); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `DELETE FROM power_minutes WHERE ts < ?`,
+		m.At.Add(-historyDays*24*time.Hour).Unix())
+	return err
+}
+
+// PowerHistory returns the minutes in [from, to), oldest first.
+func (s *Store) PowerHistory(ctx context.Context, from, to time.Time) ([]PowerMinute, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT ts, volts, amps, soc, temp FROM power_minutes WHERE ts >= ? AND ts < ? ORDER BY ts`,
+		from.Unix(), to.Unix())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []PowerMinute{}
+	for rows.Next() {
+		var m PowerMinute
+		var ts int64
+		if err := rows.Scan(&ts, &m.Volts, &m.Amps, &m.SoC, &m.Temp); err != nil {
+			return nil, err
+		}
+		m.At = time.Unix(ts, 0)
+		out = append(out, m)
+	}
+	return out, rows.Err()
 }

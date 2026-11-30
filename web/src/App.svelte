@@ -7,6 +7,7 @@
   import Playlists from './pages/Playlists.svelte'
   import Schedules from './pages/Schedules.svelte'
   import Settings from './pages/Settings.svelte'
+  import Power from './pages/Power.svelte'
   import AskDialog from './lib/AskDialog.svelte'
 
   const tabs = [
@@ -16,7 +17,7 @@
     { id: 'schedules', label: 'Schedules', icon: 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z' },
     { id: 'settings', label: 'Settings', icon: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.3 2.6a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.3-2.6a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4z' },
   ]
-  const pages = { home: Home, music: Music, playlists: Playlists, schedules: Schedules, settings: Settings }
+  const pages = { home: Home, music: Music, playlists: Playlists, schedules: Schedules, settings: Settings, power: Power }
   const Page = $derived(pages[route.page] || Home)
 
   onMount(connect)
@@ -35,7 +36,7 @@
 
 <nav>
   {#each tabs as t}
-    <a href={'#/' + t.id} class:active={route.page === t.id || (!pages[route.page] && t.id === 'home')} aria-label={t.label}>
+    <a href={'#/' + t.id} class:active={route.page === t.id || (route.page === 'power' && t.id === 'settings') || (!pages[route.page] && t.id === 'home')} aria-label={t.label}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d={t.icon} /></svg>
       <span>{t.label}</span>
     </a>

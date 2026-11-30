@@ -310,3 +310,38 @@ func TestReconcileManualPlayIgnoresQuietHours(t *testing.T) {
 		t.Errorf("state %+v", st)
 	}
 }
+
+func TestReconcileBatterySkipStopsShowButAllowsManual(t *testing.T) {
+	h := newHarness(t, show())
+	h.at(day, 17, 0)
+	h.r.SetBattery(&Battery{SkipScheduled: true, Since: h.now, Reason: "battery at 18%"})
+	h.at(day, 17, 30)
+	h.wantCalls(1, 1)
+	if st := h.r.State(); st.Reason != ReasonBattery || st.Playing || st.Window == nil {
+		t.Errorf("state %+v", st)
+	}
+	h.at(day.AddDays(1), 17, 0)
+	h.wantCalls(1, 1) // next day's show doesn't start
+	h.r.Play(PlayRequest{Playlist: "Test"})
+	h.at(day.AddDays(1), 17, 1)
+	h.wantCalls(2, 1) // manual play still allowed
+}
+
+func TestReconcileConserveAffectsOnlyLaterShows(t *testing.T) {
+	h := newHarness(t, show()) // 17:00–21:00, volume 80
+	h.at(day, 17, 0)
+	h.r.SetBattery(&Battery{VolumeScale: 0.7, LengthScale: 0.5, Since: day.At(ClockTime{18, 0}, h.loc.TZ)})
+	h.at(day, 19, 30) // tonight's show keeps its full length
+	h.wantCalls(1, 0)
+	h.at(day, 21, 0)
+	h.wantCalls(1, 1)
+	h.at(day.AddDays(1), 17, 0)
+	if v := h.p.plays[1].Volume; v != 56 {
+		t.Errorf("tomorrow's volume %d, want 80 × 0.7 = 56", v)
+	}
+	if next := h.at(day.AddDays(1), 18, 59); !next.Equal(day.AddDays(1).At(ClockTime{19, 0}, h.loc.TZ)) {
+		t.Errorf("tomorrow's show should stop at 19:00 (half of 4 h), next = %v", next)
+	}
+	h.at(day.AddDays(1), 19, 0)
+	h.wantCalls(2, 2)
+}

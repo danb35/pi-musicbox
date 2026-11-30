@@ -12,6 +12,9 @@ type Input struct {
 	QuietHours *QuietHours
 	Override   *Override
 
+	// Battery is the low-battery policy's effect, if any (§9.4).
+	Battery *Battery
+
 	// Finished reports windows that ended early and must not restart:
 	// the playlist ran out, or the reconciler stopped it for another reason.
 	// May be nil.
@@ -26,7 +29,26 @@ const (
 	ReasonSchedule   Reason = "schedule"    // a schedule window is active
 	ReasonManual     Reason = "manual"      // a manual override is in force
 	ReasonQuietHours Reason = "quiet_hours" // a window is active but suppressed
+	ReasonBattery    Reason = "battery"     // a window is active but the battery is too low
 )
+
+// Battery is what the low-battery policy does to schedules (§9.4).
+type Battery struct {
+	// SkipScheduled stops scheduled shows (Skip and Shutdown levels).
+	// Manual Play still works.
+	SkipScheduled bool
+	// VolumeScale and LengthScale (0 or 1 = unchanged) make shows quieter
+	// and shorter (Conserve). They apply to windows starting at or after
+	// Since, so a show already running isn't cut short.
+	VolumeScale float64
+	LengthScale float64
+	Since       time.Time
+	Reason      string // for the UI, e.g. "battery at 18%"
+}
+
+func (b *Battery) shortens(w Window) bool {
+	return b != nil && b.LengthScale > 0 && b.LengthScale < 1 && !w.Start.Before(b.Since)
+}
 
 // State is the desired playback state at Input.Now.
 type State struct {
@@ -86,6 +108,12 @@ func Evaluate(in Input) State {
 		st.Warnings = append(st.Warnings, warns...)
 	}
 
+	for i := range all {
+		if w := &all[i]; in.Battery.shortens(*w) {
+			w.Stop = w.Start.Add(time.Duration(float64(w.Stop.Sub(w.Start)) * in.Battery.LengthScale))
+		}
+	}
+
 	// Next transition: any window edge or quiet-hours edge after now.
 	earliest := func(dst *time.Time, t time.Time) {
 		if t.After(now) && (dst.IsZero() || t.Before(*dst)) {
@@ -126,6 +154,9 @@ func Evaluate(in Input) State {
 	switch {
 	case win == nil:
 		st.Reason = ReasonIdle
+	case in.Battery != nil && in.Battery.SkipScheduled:
+		st.Reason = ReasonBattery
+		st.Window = win
 	case in.QuietHours != nil && in.QuietHours.contains(now):
 		st.Reason = ReasonQuietHours
 		st.Window = win

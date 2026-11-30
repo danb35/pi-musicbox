@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os/exec"
 	"os"
 	"os/signal"
 	"strings"
@@ -72,13 +73,14 @@ func main() {
 
 	client := mpd.New(*mpdAddr)
 	var player scheduler.Player = client
+	var amp *power.AmpPlayer
 	if *ampLine >= 0 {
 		sw, err := power.OpenGPIO(*ampChip, *ampLine)
 		if err != nil {
 			log.Error("amp switch", "err", err)
 			os.Exit(1)
 		}
-		amp := power.NewAmpPlayer(client, sw, *ampLead, *ampHold, log)
+		amp = power.NewAmpPlayer(client, sw, *ampLead, *ampHold, log)
 		defer func() {
 			amp.Off()
 			if err := sw.Close(); err != nil {
@@ -130,6 +132,36 @@ func main() {
 		}
 		srv.Notify()
 	}, "player", "mixer", "options", "stored_playlist", "database")
+
+	if amp != nil {
+		srv.AmpOn = amp.On
+	}
+
+	// Battery monitor and low-battery policy (§9.3–9.4).
+	pset := power.DefaultSettings()
+	if _, err := db.GetJSON(ctx, api.PowerSettingsKey, &pset); err != nil {
+		log.Warn("loading power settings; using defaults", "err", err)
+		pset = power.DefaultSettings()
+	}
+	psvc := &power.Service{Log: log, Settings: pset,
+		LoadSoC: func(ctx context.Context) (power.SoC, bool) {
+			var soc power.SoC
+			ok, err := db.GetJSON(ctx, "soc", &soc)
+			return soc, ok && err == nil
+		},
+		SaveSoC: func(ctx context.Context, soc power.SoC) error { return db.SetJSON(ctx, "soc", soc) },
+		Record: func(ctx context.Context, m power.Minute) error {
+			return db.AddPowerMinute(ctx, store.PowerMinute{At: m.At, Volts: m.Volts, Amps: m.Amps, SoC: m.SoC, Temp: m.Temp})
+		},
+		OnPolicy: r.SetBattery,
+		OnChange: srv.Notify,
+		PowerOff: func() error {
+			// Allowed for the musicbox user by polkit (login1.power-off).
+			return exec.Command("systemctl", "poweroff").Run()
+		},
+	}
+	srv.Power = psvc
+	go psvc.Run(ctx)
 
 	var h http.Handler = srv.Handler()
 	if *webDir != "" {
