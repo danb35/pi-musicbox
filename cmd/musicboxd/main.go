@@ -15,6 +15,7 @@ import (
 	_ "time/tzdata" // fallback if the system has no zoneinfo
 
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/mpd"
+	"forgejo.familybrown.org/dan/pi-musicbox/internal/power"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/scheduler"
 )
 
@@ -22,6 +23,10 @@ func main() {
 	config := flag.String("config", "/etc/musicbox/schedules.json", "schedule file (JSON)")
 	mpdAddr := flag.String("mpd", mpd.DefaultSocket, "MPD socket path or host:port")
 	debug := flag.Bool("debug", false, "debug logging")
+	ampChip := flag.String("amp-chip", "gpiochip0", "GPIO chip for the amp switch")
+	ampLine := flag.Int("amp-gpio", 17, "GPIO line driving the amp's SDZ (high = on); -1 for no amp switch")
+	ampLead := flag.Duration("amp-lead", power.DefaultLead, "amp on this long before playback starts")
+	ampHold := flag.Duration("amp-hold", power.DefaultHold, "amp stays on this long after playback stops")
 	flag.Parse()
 
 	level := slog.LevelInfo
@@ -40,9 +45,26 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	player := mpd.New(*mpdAddr)
+	client := mpd.New(*mpdAddr)
+	var player scheduler.Player = client
+	if *ampLine >= 0 {
+		sw, err := power.OpenGPIO(*ampChip, *ampLine)
+		if err != nil {
+			log.Error("amp switch", "err", err)
+			os.Exit(1)
+		}
+		amp := power.NewAmpPlayer(client, sw, *ampLead, *ampHold, log)
+		defer func() {
+			amp.Off()
+			if err := sw.Close(); err != nil {
+				log.Warn("releasing amp GPIO", "err", err)
+			}
+		}()
+		player = amp
+		log.Info("amp switch", "chip", *ampChip, "gpio", *ampLine, "lead", *ampLead, "hold", *ampHold)
+	}
 	r := scheduler.NewReconciler(player, cfg, log)
-	go player.Watch(ctx, log, r.Wake)
+	go client.Watch(ctx, log, r.Wake)
 
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
@@ -58,9 +80,10 @@ func main() {
 		}
 	}()
 
-	if err := r.Run(ctx); err != nil && ctx.Err() == nil {
+	err = r.Run(ctx)
+	if err != nil && ctx.Err() == nil {
 		log.Error("scheduler stopped", "err", err)
-		os.Exit(1)
 	}
+	// The deferred cleanup switches the amp off; MPD is left as it is.
 	log.Info("shutting down")
 }
