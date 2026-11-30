@@ -1,0 +1,22 @@
+{
+  "location": {"lat": 40.7128, "lon": -74.0060, "timezone": "America/New_York"},
+  "quiet_hours": {"from": "22:00", "to": "07:00"},
+  "schedules": [
+    {
+      "id": 3,
+      "name": "Holiday evening",
+      "enabled": true,
+      "date_range": {"from": "11-25", "to": "01-06"},
+      "start": {"kind": "solar", "event": "sunset", "offset": "-15m"},
+      "stop": {"kind": "duration", "value": "4h"},
+      "playlist": "Holiday Mix",
+      "shuffle": true,
+      "repeat": true,
+      "volume": 70,
+      "fade_in": "30s",
+      "fade_out": "30s",
+      "output": "dac",
+      "fallback_output": "dac"
+    }
+  ]
+}

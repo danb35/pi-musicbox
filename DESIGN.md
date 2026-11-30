@@ -375,6 +375,10 @@ Global settings that affect all schedules:
 | Date range wraps year (11-25 → 01-06) | Handled explicitly |
 | Duration stop with end-of-playlist and no repeat | Stops at whichever comes first |
 | Output unavailable at start | Use `fallback_output`, log + show in UI |
+| Start time skipped by DST (02:30 on spring-forward night) | Moved forward by the gap (03:30), never earlier |
+| Stop is only end-of-playlist | Safety cap of 12 h after start |
+| Weekday / date-range filter vs. a window crossing midnight | Filters apply to the day the window **starts**; a window starting on the last day of the range runs to its stop |
+| Quiet hours vs. manual Play | Quiet hours only suppress schedules; a deliberate manual Play still works |
 
 ### 6.4 Manual override
 
@@ -852,11 +856,14 @@ DESIGN.md
 | 2026-11-29 | Battery has an internal BMS (no Daly) → INA226 shunt monitor is the primary battery monitor; BLE BMS reading only as a possible later addition |
 | 2026-11-29 | Wiring diagram in `docs/wiring.svg`; DS18B20 battery-temperature probe fitted on GPIO4; fused branches; single ground (superseded 11-30: all negatives at battery −, shunt in + lead) |
 | 2026-11-30 | INA226 module with onboard R002 (2 mΩ) shunt replaces the external 20 A / 75 mV shunt; shunt moves to the battery + lead because the module has no separate VBUS pin |
+| 2026-11-30 | Scheduler core in `internal/scheduler` (pure, no I/O) plus `musicbox-schedule` CLI reading a JSON schedule file; DST, end-of-playlist cap and filter-on-start-day rules added to §6.3 |
 | 2026-11-29 | Battery is ABKpower 12 V 20 Ah (~205 Wh usable, 20 A BMS, no data port, no low-temp charge cutoff listed); no freezing expected, so no cold-charge hardware; INA226 shunt (see 11-30 entry); re-anchor voltage defaults to 14.0 V until the controller's values are known |
 
 ## 16. Open questions
 
-- Confirm `suncalc` accuracy against NOAA values at the deployment latitude.
+- Confirm `suncalc` accuracy against NOAA values at the deployment latitude
+  (London and New York reference values agree within 2 min; see
+  `internal/scheduler` tests — add the deployment site once known).
 - Charge controller (on order): model, and its absorption/float voltages.
   Set the SoC re-anchor voltage from these when it arrives (§9.3).
 - Amplifier (TPA3116D2): can the `SDZ` pull-up be reworked, are
