@@ -396,3 +396,14 @@ func TestValidateRejects(t *testing.T) {
 		t.Error("02-30 accepted")
 	}
 }
+
+func TestDurationString(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		2 * time.Hour: "2h", -15 * time.Minute: "-15m", 90 * time.Minute: "1h30m",
+		30 * time.Second: "30s", 0: "0s", time.Hour + 5*time.Second: "1h0m5s",
+	} {
+		if got := Duration(d).String(); got != want {
+			t.Errorf("%v → %q, want %q", d, got, want)
+		}
+	}
+}

@@ -1,0 +1,295 @@
+// Package api is musicboxd's HTTP API (DESIGN.md §5.4), served on a unix
+// socket behind Caddy. JSON in and out; errors are {"error": "..."} with a
+// 4xx/5xx status. Live updates go out as server-sent events on
+// /api/events.
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"time"
+
+	"forgejo.familybrown.org/dan/pi-musicbox/internal/mpd"
+	"forgejo.familybrown.org/dan/pi-musicbox/internal/scheduler"
+	"forgejo.familybrown.org/dan/pi-musicbox/internal/store"
+)
+
+// Music is the MPD side of the API (*mpd.Client).
+type Music interface {
+	Status(ctx context.Context) (mpd.Status, error)
+	SetVolume(ctx context.Context, v int) error
+	Songs(ctx context.Context) ([]mpd.Song, error)
+	UpdateWait(ctx context.Context, path string) error
+	Playlists(ctx context.Context) ([]mpd.Playlist, error)
+	SavePlaylist(ctx context.Context, name string, songs []string) error
+	RenamePlaylist(ctx context.Context, from, to string) error
+	DeletePlaylist(ctx context.Context, name string) error
+	RemoveFromPlaylists(ctx context.Context, file string) ([]string, error)
+}
+
+// Control is the scheduler side of the API (*scheduler.Reconciler).
+type Control interface {
+	Play(scheduler.PlayRequest)
+	Stop()
+	Resume()
+	State() scheduler.State
+	Override() *scheduler.Override
+	Config() scheduler.Config
+	SetConfig(scheduler.Config)
+}
+
+// MaxUpload is the largest file accepted (§11).
+const MaxUpload = 500 << 20
+
+// Server serves the API.
+type Server struct {
+	Music    Music
+	Control  Control
+	DB       *store.Store
+	MusicDir string // MPD's music_directory, where uploads go
+	Log      *slog.Logger
+	Now      func() time.Time // for tests; time.Now if nil
+
+	broker broker
+}
+
+func (s *Server) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+// Handler returns the API's routes.
+func (s *Server) Handler() http.Handler {
+	m := http.NewServeMux()
+	m.HandleFunc("GET /api/status", s.getStatus)
+	m.HandleFunc("GET /api/events", s.events)
+	m.HandleFunc("POST /api/play", s.play)
+	m.HandleFunc("POST /api/stop", s.stop)
+	m.HandleFunc("POST /api/resume", s.resume)
+	m.HandleFunc("POST /api/volume", s.volume)
+
+	m.HandleFunc("GET /api/library", s.library)
+	m.HandleFunc("POST /api/library", s.upload)
+	m.HandleFunc("DELETE /api/library/{path...}", s.deleteSong)
+
+	m.HandleFunc("GET /api/playlists", s.playlists)
+	m.HandleFunc("POST /api/playlists", s.createPlaylist)
+	m.HandleFunc("PUT /api/playlists/{name}", s.updatePlaylist)
+	m.HandleFunc("DELETE /api/playlists/{name}", s.deletePlaylist)
+
+	m.HandleFunc("GET /api/schedules", s.schedules)
+	m.HandleFunc("POST /api/schedules", s.createSchedule)
+	m.HandleFunc("GET /api/schedules/preview", s.preview)
+	m.HandleFunc("GET /api/schedules/{id}", s.schedule)
+	m.HandleFunc("PUT /api/schedules/{id}", s.updateSchedule)
+	m.HandleFunc("DELETE /api/schedules/{id}", s.deleteSchedule)
+	m.HandleFunc("POST /api/schedules/{id}/run", s.runSchedule)
+
+	m.HandleFunc("GET /api/system", s.system)
+	m.HandleFunc("PUT /api/system", s.updateSystem)
+
+	m.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		httpError(w, http.StatusNotFound, "no such endpoint")
+	})
+	return m
+}
+
+// Notify tells SSE clients that something changed (player, schedules,
+// library). Cheap and non-blocking; call it freely.
+func (s *Server) Notify() { s.broker.publish() }
+
+// reload pushes the database's config to the scheduler.
+func (s *Server) reload(ctx context.Context) error {
+	cfg, err := s.DB.Config(ctx)
+	if err != nil {
+		return err
+	}
+	s.Control.SetConfig(cfg)
+	s.Notify()
+	return nil
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
+}
+
+func httpError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+// fail maps an error to a status: validation and not-found errors are the
+// client's, anything else is logged as ours.
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	var bad badRequest
+	switch {
+	case errors.As(err, &bad):
+		httpError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, store.ErrNotFound), errors.Is(err, mpd.ErrNoPlaylist):
+		httpError(w, http.StatusNotFound, err.Error())
+	default:
+		s.Log.Error("api", "method", r.Method, "path", r.URL.Path, "err", err)
+		httpError(w, http.StatusInternalServerError, err.Error())
+	}
+}
+
+// badRequest marks an error as the client's fault.
+type badRequest struct{ error }
+
+func (b badRequest) Unwrap() error { return b.error }
+
+func bad(format string, args ...any) error { return badRequest{fmt.Errorf(format, args...)} }
+
+// decode reads a JSON body into v, rejecting unknown fields.
+func decode(r *http.Request, v any) error {
+	d := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20))
+	d.DisallowUnknownFields()
+	if err := d.Decode(v); err != nil {
+		return badRequest{fmt.Errorf("invalid JSON: %w", err)}
+	}
+	return nil
+}
+
+func pathID(r *http.Request) (int64, error) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		return 0, bad("invalid id %q", r.PathValue("id"))
+	}
+	return id, nil
+}
+
+// --- playback ---
+
+type playBody struct {
+	Playlist string `json:"playlist"`
+	Shuffle  bool   `json:"shuffle"`
+	Repeat   *bool  `json:"repeat"` // default true
+	Volume   *int   `json:"volume"` // default: current volume
+}
+
+func (s *Server) play(w http.ResponseWriter, r *http.Request) {
+	var b playBody
+	if err := decode(r, &b); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if b.Playlist == "" {
+		s.fail(w, r, bad("playlist is required"))
+		return
+	}
+	if err := s.requirePlaylist(r.Context(), b.Playlist); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	req := scheduler.PlayRequest{Playlist: b.Playlist, Shuffle: b.Shuffle, Repeat: true, Volume: 70}
+	if b.Repeat != nil {
+		req.Repeat = *b.Repeat
+	}
+	if b.Volume != nil {
+		req.Volume = *b.Volume
+	} else if st, err := s.Music.Status(r.Context()); err == nil && st.Volume > 0 {
+		req.Volume = st.Volume
+	}
+	if req.Volume < 0 || req.Volume > 100 {
+		s.fail(w, r, bad("volume %d out of range 0–100", req.Volume))
+		return
+	}
+	s.Control.Play(req)
+	s.Notify()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) requirePlaylist(ctx context.Context, name string) error {
+	pls, err := s.Music.Playlists(ctx)
+	if err != nil {
+		return err
+	}
+	for _, p := range pls {
+		if p.Name == name {
+			return nil
+		}
+	}
+	return bad("no playlist named %q", name)
+}
+
+func (s *Server) stop(w http.ResponseWriter, r *http.Request) {
+	s.Control.Stop()
+	s.Notify()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) resume(w http.ResponseWriter, r *http.Request) {
+	s.Control.Resume()
+	s.Notify()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) volume(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Level int `json:"level"`
+	}
+	if err := decode(r, &b); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if b.Level < 0 || b.Level > 100 {
+		s.fail(w, r, bad("level %d out of range 0–100", b.Level))
+		return
+	}
+	if max := s.Control.Config().MaxVolume; max > 0 && b.Level > max {
+		b.Level = max
+	}
+	if err := s.Music.SetVolume(r.Context(), b.Level); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"level": b.Level})
+}
+
+// --- system ---
+
+type systemJSON struct {
+	Settings scheduler.Settings `json:"settings"`
+	Time     time.Time          `json:"time"`
+	Timezone string             `json:"timezone"`
+}
+
+func (s *Server) system(w http.ResponseWriter, r *http.Request) {
+	set, err := s.DB.Settings(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	cfg := s.Control.Config()
+	writeJSON(w, http.StatusOK, systemJSON{Settings: set, Time: s.now().In(cfg.Location.TZ), Timezone: cfg.Location.TZ.String()})
+}
+
+func (s *Server) updateSystem(w http.ResponseWriter, r *http.Request) {
+	var set scheduler.Settings
+	if err := decode(r, &set); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := set.Validate(); err != nil {
+		s.fail(w, r, badRequest{err})
+		return
+	}
+	if err := s.DB.SaveSettings(r.Context(), set); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.reload(r.Context()); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.system(w, r)
+}

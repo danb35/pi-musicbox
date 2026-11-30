@@ -11,12 +11,16 @@ import (
 	"flag"
 	"io/fs"
 	"log/slog"
+	"net"
+	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 	_ "time/tzdata" // fallback if the system has no zoneinfo
 
+	"forgejo.familybrown.org/dan/pi-musicbox/internal/api"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/mpd"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/power"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/scheduler"
@@ -32,6 +36,9 @@ func main() {
 	ampLine := flag.Int("amp-gpio", 17, "GPIO line driving the amp's SDZ (high = on); -1 for no amp switch")
 	ampLead := flag.Duration("amp-lead", power.DefaultLead, "amp on this long before playback starts")
 	ampHold := flag.Duration("amp-hold", power.DefaultHold, "amp stays on this long after playback stops")
+	listen := flag.String("listen", "unix:/run/musicbox/api.sock", `API address: "unix:/path" or host:port`)
+	musicDir := flag.String("music-dir", "/data/music", "MPD's music directory (uploads go here)")
+	webDir := flag.String("web", "", "also serve the web UI from this directory (development; Caddy does it on the device)")
 	flag.Parse()
 
 	level := slog.LevelInfo
@@ -89,7 +96,26 @@ func main() {
 			log.Warn("saving finished window", "err", err)
 		}
 	}
-	go client.Watch(ctx, log, r.Wake)
+	srv := &api.Server{Music: client, Control: r, DB: db, MusicDir: *musicDir, Log: log}
+	r.OnState = func(scheduler.State) { srv.Notify() }
+	go client.Watch(ctx, log, func(sub string) {
+		if sub == "" || sub == "player" {
+			r.Wake()
+		}
+		srv.Notify()
+	}, "player", "mixer", "options", "stored_playlist", "database")
+
+	var h http.Handler = srv.Handler()
+	if *webDir != "" {
+		mux := http.NewServeMux()
+		mux.Handle("/api/", h)
+		mux.Handle("/", api.Static(*webDir))
+		h = mux
+	}
+	if err := serve(ctx, *listen, h, log); err != nil {
+		log.Error("API listener", "addr", *listen, "err", err)
+		os.Exit(1)
+	}
 
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
@@ -102,6 +128,7 @@ func main() {
 			}
 			log.Info("reloaded schedules", "count", len(cfg.Schedules))
 			r.SetConfig(cfg)
+			srv.Notify()
 		}
 	}()
 
@@ -132,5 +159,44 @@ func importOnce(db *store.Store, path string, log *slog.Logger) error {
 		return err
 	}
 	log.Info("imported schedule file", "path", path, "schedules", len(f.Schedules))
+	return nil
+}
+
+// serve starts the API on addr ("unix:/path" or host:port) and stops it
+// when ctx is cancelled. A unix socket is made group-accessible (0660) so
+// Caddy, in the musicbox group, can connect.
+func serve(ctx context.Context, addr string, h http.Handler, log *slog.Logger) error {
+	network := "tcp"
+	if p, ok := strings.CutPrefix(addr, "unix:"); ok {
+		network, addr = "unix", p
+		if err := os.Remove(addr); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	ln, err := net.Listen(network, addr)
+	if err != nil {
+		return err
+	}
+	if network == "unix" {
+		if err := os.Chmod(addr, 0o660); err != nil {
+			ln.Close()
+			return err
+		}
+	}
+	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		<-ctx.Done()
+		sctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if srv.Shutdown(sctx) != nil {
+			srv.Close() // SSE streams don't end on their own
+		}
+	}()
+	go func() {
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Error("API server", "err", err)
+		}
+	}()
+	log.Info("API listening", "network", network, "addr", addr)
 	return nil
 }

@@ -6,9 +6,14 @@ Wants=mpd.socket
 
 [Service]
 User=musicbox
-Group=audio
-# gpio: /dev/gpiochip* for the amp switch (Pi OS gives it to group gpio).
-SupplementaryGroups=gpio
+# Group musicbox owns the API socket; Caddy is added to it.
+Group=musicbox
+# audio: MPD's music directory; gpio: /dev/gpiochip* for the amp switch;
+# i2c: battery monitor and RTC (Phase 4).
+SupplementaryGroups=audio gpio i2c
+# /run/musicbox/api.sock, reached by Caddy.
+RuntimeDirectory=musicbox
+RuntimeDirectoryMode=0750
 ExecStart=/usr/bin/musicboxd
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=always
