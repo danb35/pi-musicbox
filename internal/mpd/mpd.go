@@ -1,0 +1,191 @@
+// Package mpd drives MPD for the scheduler: load and play a stored
+// playlist with a software fade, stop with a fade, and watch for player
+// changes. It implements scheduler.Player.
+package mpd
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strconv"
+	"strings"
+	"time"
+
+	gompd "github.com/fhs/gompd/v2/mpd"
+
+	"forgejo.familybrown.org/dan/pi-musicbox/internal/scheduler"
+)
+
+// DefaultSocket is where Debian's MPD listens.
+const DefaultSocket = "/run/mpd/socket"
+
+// fadeStep is how often the volume changes during a fade.
+const fadeStep = 200 * time.Millisecond
+
+// Client is an MPD connection factory. Each operation dials a fresh
+// connection: on a unix socket that's cheap, and it avoids MPD's idle
+// connection timeout.
+type Client struct {
+	network, addr string
+}
+
+var _ scheduler.Player = (*Client)(nil)
+
+// New returns a client for addr: a unix socket path (starting with "/") or
+// host:port.
+func New(addr string) *Client {
+	if strings.HasPrefix(addr, "/") {
+		return &Client{"unix", addr}
+	}
+	return &Client{"tcp", addr}
+}
+
+func (c *Client) with(f func(*gompd.Client) error) error {
+	conn, err := gompd.Dial(c.network, c.addr)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	return f(conn)
+}
+
+// Playing reports whether MPD's state is "play".
+func (c *Client) Playing(ctx context.Context) (bool, error) {
+	var playing bool
+	err := c.with(func(conn *gompd.Client) error {
+		st, err := conn.Status()
+		playing = st["state"] == "play"
+		return err
+	})
+	return playing, err
+}
+
+// Play replaces the queue with the stored playlist, sets the play modes,
+// and starts playback, fading in from silence when req.FadeIn > 0.
+func (c *Client) Play(ctx context.Context, req scheduler.PlayRequest) error {
+	return c.with(func(conn *gompd.Client) error {
+		for _, step := range []struct {
+			what string
+			err  func() error
+		}{
+			{"clear", conn.Clear},
+			{"load " + req.Playlist, func() error { return conn.PlaylistLoad(req.Playlist, -1, -1) }},
+			{"random", func() error { return conn.Random(req.Shuffle) }},
+			{"repeat", func() error { return conn.Repeat(req.Repeat) }},
+			{"single", func() error { return conn.Single(false) }},
+			{"consume", func() error { return conn.Consume(false) }},
+		} {
+			if err := step.err(); err != nil {
+				return fmt.Errorf("%s: %w", step.what, err)
+			}
+		}
+		// Volume errors don't stop the show (e.g. no mixer configured).
+		var volErr error
+		start := req.Volume
+		if req.FadeIn > 0 {
+			start = 0
+		}
+		if err := conn.SetVolume(start); err != nil {
+			volErr = fmt.Errorf("setvol: %w", err)
+		}
+		// With random on, MPD shuffles its play order when the mode is set,
+		// so a plain "play" starts at a random song.
+		if err := conn.Play(-1); err != nil {
+			return fmt.Errorf("play: %w", err)
+		}
+		if req.FadeIn > 0 && volErr == nil {
+			volErr = fade(ctx, conn, 0, req.Volume, req.FadeIn)
+		}
+		return volErr
+	})
+}
+
+// Stop fades the volume to zero over fadeOut, stops, and restores the
+// volume so the next client to play isn't silent.
+func (c *Client) Stop(ctx context.Context, fadeOut time.Duration) error {
+	return c.with(func(conn *gompd.Client) error {
+		vol := -1
+		if st, err := conn.Status(); err == nil {
+			if v, err := strconv.Atoi(st["volume"]); err == nil {
+				vol = v
+			}
+		}
+		var fadeErr error
+		if fadeOut > 0 && vol > 0 {
+			fadeErr = fade(ctx, conn, vol, 0, fadeOut)
+		}
+		if err := conn.Stop(); err != nil {
+			return fmt.Errorf("stop: %w", err)
+		}
+		if vol >= 0 {
+			if err := conn.SetVolume(vol); err != nil {
+				return fmt.Errorf("restore volume: %w", err)
+			}
+		}
+		return fadeErr
+	})
+}
+
+// fade ramps the volume linearly from→to over d. A cancelled ctx jumps
+// straight to the target.
+func fade(ctx context.Context, conn *gompd.Client, from, to int, d time.Duration) error {
+	steps := int(d / fadeStep)
+	t := time.NewTicker(fadeStep)
+	defer t.Stop()
+	for i := 1; i < steps; i++ {
+		select {
+		case <-ctx.Done():
+			return conn.SetVolume(to)
+		case <-t.C:
+		}
+		if err := conn.SetVolume(from + (to-from)*i/steps); err != nil {
+			return fmt.Errorf("fade: %w", err)
+		}
+	}
+	return conn.SetVolume(to)
+}
+
+// Watch calls onChange whenever MPD's player state changes, reconnecting
+// with backoff if MPD goes away. It returns when ctx is cancelled.
+func (c *Client) Watch(ctx context.Context, log *slog.Logger, onChange func()) {
+	backoff := time.Second
+	for ctx.Err() == nil {
+		w, err := gompd.NewWatcher(c.network, c.addr, "", "player")
+		if err == nil {
+			backoff = time.Second
+			onChange() // state may have changed while disconnected
+			err = watch(ctx, w, onChange)
+			w.Close()
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		log.Warn("mpd watcher disconnected", "err", err, "retry_in", backoff)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(backoff):
+		}
+		backoff = min(backoff*2, 30*time.Second)
+	}
+}
+
+func watch(ctx context.Context, w *gompd.Watcher, onChange func()) error {
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case _, ok := <-w.Event:
+			if !ok {
+				return errors.New("watcher closed")
+			}
+			onChange()
+		case err, ok := <-w.Error:
+			if !ok {
+				return errors.New("watcher closed")
+			}
+			return err
+		}
+	}
+}

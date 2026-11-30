@@ -7,7 +7,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -18,18 +17,6 @@ import (
 
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/scheduler"
 )
-
-// config is the file format: the same schedule fields as the API, plus the
-// global settings the scheduler needs.
-type config struct {
-	Location struct {
-		Lat      float64 `json:"lat"`
-		Lon      float64 `json:"lon"`
-		Timezone string  `json:"timezone"`
-	} `json:"location"`
-	QuietHours *scheduler.QuietHours `json:"quiet_hours,omitempty"`
-	Schedules  []scheduler.Schedule  `json:"schedules"`
-}
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout, time.Now()); err != nil {
@@ -44,15 +31,11 @@ func run(args []string, out io.Writer, now time.Time) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	cfg, loc, err := load(*path)
+	cfg, err := scheduler.ReadConfigFile(*path)
 	if err != nil {
 		return err
 	}
-	for _, s := range cfg.Schedules {
-		if err := s.Validate(); err != nil {
-			return fmt.Errorf("schedule %d (%s): %w", s.ID, s.Name, err)
-		}
-	}
+	loc := cfg.Location
 
 	if fs.NArg() == 0 {
 		return errors.New("missing command: preview or now")
@@ -95,25 +78,9 @@ func run(args []string, out io.Writer, now time.Time) error {
 	return nil
 }
 
-func load(path string) (config, scheduler.Location, error) {
-	var cfg config
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return cfg, scheduler.Location{}, err
-	}
-	if err := json.Unmarshal(b, &cfg); err != nil {
-		return cfg, scheduler.Location{}, fmt.Errorf("%s: %w", path, err)
-	}
-	tz, err := time.LoadLocation(cfg.Location.Timezone)
-	if err != nil {
-		return cfg, scheduler.Location{}, err
-	}
-	return cfg, scheduler.Location{Lat: cfg.Location.Lat, Lon: cfg.Location.Lon, TZ: tz}, nil
-}
-
 const clock = "Mon Jan 2 15:04 MST"
 
-func preview(out io.Writer, cfg config, loc scheduler.Location, from scheduler.Date, days int) {
+func preview(out io.Writer, cfg scheduler.Config, loc scheduler.Location, from scheduler.Date, days int) {
 	for _, d := range scheduler.Preview(cfg.Schedules, loc, from, days) {
 		fmt.Fprintf(out, "%s %s\n", d.Date, d.Date.Weekday().String()[:3])
 		if len(d.Windows) == 0 && len(d.Warnings) == 0 {
@@ -138,7 +105,7 @@ func preview(out io.Writer, cfg config, loc scheduler.Location, from scheduler.D
 	}
 }
 
-func state(out io.Writer, cfg config, loc scheduler.Location, now time.Time) {
+func state(out io.Writer, cfg scheduler.Config, loc scheduler.Location, now time.Time) {
 	st := scheduler.Evaluate(scheduler.Input{
 		Now: now, Schedules: cfg.Schedules, Location: loc, QuietHours: cfg.QuietHours,
 	})

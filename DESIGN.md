@@ -363,6 +363,22 @@ Global settings that affect all schedules:
   naturally correct after **reboots, power cuts, clock corrections, and
   edits**. If power returns at 18:30 inside a 16:15–20:15 window, playback
   resumes at 18:30.
+- **Whose playback it is:** the reconciler only stops playback it started
+  (or that a manual Stop targets), so another MPD client such as myMPD can
+  be used between shows. Quiet hours suppress *schedules*; they don't stop
+  someone else's playback.
+- **Playback that ends on its own** (end of playlist, an empty or missing
+  playlist, another client pressing stop) ends that window for the night:
+  the reconciler doesn't fight it or retry every tick. A missing MPD is
+  different: it retries every 5 s and starts the show when MPD is back.
+- A daemon restart mid-show starts the playlist again from the top (MPD
+  isn't asked what it was playing). Which windows already finished is kept
+  in memory only, so after a reboot a show that ended early (playlist ran
+  out) would start again if its window is still open. Persist this with the
+  SQLite store (Phase 2).
+- Fades are software volume ramps over MPD's `setvol` in 200 ms steps. A
+  scheduled stop starts its fade-out at the stop time. Stopping restores the
+  previous volume after `stop`, so the next client isn't silent.
 
 ### 6.3 Edge cases
 
@@ -857,6 +873,7 @@ DESIGN.md
 | 2026-11-29 | Wiring diagram in `docs/wiring.svg`; DS18B20 battery-temperature probe fitted on GPIO4; fused branches; single ground (superseded 11-30: all negatives at battery −, shunt in + lead) |
 | 2026-11-30 | INA226 module with onboard R002 (2 mΩ) shunt replaces the external 20 A / 75 mV shunt; shunt moves to the battery + lead because the module has no separate VBUS pin |
 | 2026-11-30 | Scheduler core in `internal/scheduler` (pure, no I/O) plus `musicbox-schedule` CLI reading a JSON schedule file; DST, end-of-playlist cap and filter-on-start-day rules added to §6.3 |
+| 2026-11-30 | `musicboxd` Phase 1: reconcile loop (`internal/scheduler`) driving MPD (`internal/mpd`, gompd) from a JSON schedule file reloaded on SIGHUP, until the SQLite store and API exist. Reconciler only stops its own playback; self-ended playback ends the window (§6.2) |
 | 2026-11-29 | Battery is ABKpower 12 V 20 Ah (~205 Wh usable, 20 A BMS, no data port, no low-temp charge cutoff listed); no freezing expected, so no cold-charge hardware; INA226 shunt (see 11-30 entry); re-anchor voltage defaults to 14.0 V until the controller's values are known |
 
 ## 16. Open questions
