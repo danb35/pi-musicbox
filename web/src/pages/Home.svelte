@@ -65,6 +65,8 @@
         return `Playing “${st.window.name}”` + (st.window.open_ended ? ' to the end of the playlist.' : ` until ${fmtTime(st.window.stop, tz)}.`)
       case 'quiet_hours':
         return `Quiet hours: “${st.window.name}” is paused.`
+      case 'battery':
+        return `Battery low: “${st.window.name}” is paused${st.battery_reason ? ` (${st.battery_reason})` : ''}.`
       default:
         return isPlaying ? 'Playing (started from another app).' : 'Nothing scheduled right now.'
     }
@@ -79,6 +81,10 @@
 {#if st && !st.location_set}
   <div class="banner">Location isn't set, so sunrise and sunset schedules can't run. <a href="#/settings">Set it in Settings</a>.</div>
 {/if}
+{#if st?.battery && st.battery.level !== 'normal'}
+  <div class="banner">{st.battery.level === 'conserve' ? 'Saving battery: scheduled shows are quieter and shorter' : 'Battery low: scheduled shows are paused'}{st.battery_reason ? ` (${st.battery_reason})` : ''}. <a href="#/power">Battery</a></div>
+{/if}
+{#each st?.battery?.warnings ?? [] as w}<div class="banner">{w}</div>{/each}
 {#each st?.warnings ?? [] as w}
   <div class="banner">Schedule problem: {w.message}</div>
 {/each}
@@ -145,6 +151,10 @@
 
   <div class="row chips">
     <span class="chip">🕓 {fmtTime(st.time, tz)} <span class="muted">{tz}</span></span>
+    {#if st.battery}
+      {@const b = st.battery}
+      <a class="chip" class:warn={b.level !== 'normal'} href="#/power">🔋 {b.percent != null ? b.percent + '%' : b.volts.toFixed(1) + ' V'}{b.charging ? ' ⚡' : ''}</a>
+    {/if}
     {#if st.wifi}
       {#if st.wifi.mode === 'client'}
         <span class="chip">📶 {st.wifi.ssid}</span>

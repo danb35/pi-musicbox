@@ -542,6 +542,11 @@ Global settings that affect all schedules:
 - **Power:** battery status and a 7-day history chart (SoC at start and end of
   each night's show, energy used per show); low-battery thresholds; amp
   switch on/off delays; battery capacity (Ah); monitor type (INA226 / none).
+  *Implemented (Phase 4)* as a Battery page (`#/power`, linked from
+  Settings and from the Home battery chip). It has status, a one-series
+  chart of charge (voltage while estimating) with dashed Conserve/Skip
+  lines and a hover crosshair, a per-show table (charge start → end, Wh)
+  and the settings. Amp on/off delays are still `musicboxd` flags.
 - **Device name** (hostname).
 - **PIN:** off by default; when set, required for everything except viewing
   status (see §8.3).
@@ -788,6 +793,24 @@ but not much in between.
 Readings every 10 s for the UI; history (1-minute averages, 30 days) in
 SQLite on `/data`, a few hundred KB.
 
+**Implemented (Phase 4, `internal/power`).**
+- **Driver:** a small INA226 driver over `/dev/i2c-1` (no library). It
+  checks the chip's manufacturer and die IDs, then averages 128 samples
+  with 1.1 ms conversions, about 280 ms per reading, smoothing the amp's
+  audio ripple. Current comes from the shunt-voltage register (2.5 µV/bit
+  ÷ 2 mΩ = 1.25 mA/bit), so no calibration register is needed.
+- **Monitor setting:** `auto` (the default) uses an INA226 if one answers
+  and retries every minute; `ina226` reports an error if none does; `none`
+  turns battery features off. `install-pi.sh` loads `i2c-dev`, because
+  `dtparam=i2c_arm=on` alone leaves no `/dev/i2c-1`.
+- **Charge estimate:**
+  - It is sampled every second and saved to the database every 5 min and
+    at exit.
+  - A gap over 2 min (daemon not running) isn't integrated.
+  - The float re-anchor needs |current| < 2% of capacity, not just a low
+    charge current, so a resting battery isn't counted as full.
+- **Temperature:** the DS18B20 is read only from family-28 devices. A bare
+  1-Wire bus lists phantom `00-…` devices.
 ### 9.4 Low-battery policy
 
 Thresholds on estimated SoC, with the voltage floor from §9.3 as a backstop;
@@ -820,6 +843,21 @@ all configurable, with hysteresis so it doesn't flap:
 - Without the INA226, the only protection is the LVD/BMS cutoff, and
   shutdowns are abrupt — another reason to fit one.
 
+**Implemented (Phase 4).**
+- **Hysteresis:** leaving a level needs the charge to rise 5 points above
+  its threshold.
+- **Voltage floor:** the floor (resting < 12.8 V or loaded < 12.0 V)
+  **latches** until the battery rests at ≥ 13.2 V. Otherwise stopping a
+  show removes the load, the voltage recovers and the show restarts.
+- **Conserve** scales volume (×0.7) and window length (×0.5) only for
+  windows that start after Conserve began.
+- **Skip and Shutdown** stop a running show with its fade, and the status
+  says why ("Battery low: … is paused (battery at 18%)"). Manual Play still
+  works.
+- **Shutdown:** waits 20 s for the fade, saves the charge estimate, then
+  runs `systemctl poweroff` (allowed for `musicbox` by polkit, login1). It
+  can be turned off in Settings, with a warning.
+
 ### 9.5 Cold-weather charging
 
 LiFePO4 **must not be charged below 0 °C**; doing so plates lithium and
@@ -844,6 +882,10 @@ enclosure in direct sun can get there).
 
 For a public release, this section becomes a documented requirement for
 anyone deploying where it freezes.
+
+*Implemented (Phase 4):* the temperature is shown on the Battery page,
+logged with the history, and raises warnings ("below 0 °C while
+charging", "hot" above 50 °C) on the Battery page and Home.
 
 ### 9.6 Other power savings
 
@@ -989,6 +1031,7 @@ DESIGN.md
 | 2026-11-30 | Phase 2 API on a unix socket (group `musicbox`, Caddy joins it); SSE carries full status snapshots; playlist renames follow into schedules, deletes of in-use playlists refused |
 | 2026-11-30 | Phase 2 UI: Svelte 5 SPA with hash routing, built in Docker; Caddy 2.6 (Debian 13) serves it and proxies `/api` to the unix socket. City search for location deferred: lat/lon + time zone picker for now |
 | 2026-11-30 | Phase 3: Wi-Fi via `nmcli` (not raw D-Bus): NM's own stable client, easy to parse and test. Polkit rule grants the `musicbox` user NetworkManager and hostname1. Hotspot password is a **fixed default `musicbox`**, changeable (resolves §16) |
+| 2026-11-30 | Phase 4: own INA226 driver over i2c-dev (no periph dependency); monitor `auto` by default; voltage floor latches until 13.2 V resting; Conserve applies to shows starting after it begins. Untested against real hardware until the INA226 and DS18B20 are wired |
 | 2026-11-29 | Battery is ABKpower 12 V 20 Ah (~205 Wh usable, 20 A BMS, no data port, no low-temp charge cutoff listed); no freezing expected, so no cold-charge hardware; INA226 shunt (see 11-30 entry); re-anchor voltage defaults to 14.0 V until the controller's values are known |
 
 ## 16. Open questions

@@ -62,6 +62,11 @@ type Server struct {
 	Hostname    func() string
 	SetHostname func(ctx context.Context, name string) error
 
+	// Power is the battery monitor; nil disables the power endpoints.
+	Power Power
+	// AmpOn reports the amp switch state; nil if there's no switch.
+	AmpOn func() bool
+
 	broker broker
 }
 
@@ -103,6 +108,11 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /api/system", s.system)
 	m.HandleFunc("PUT /api/system", s.updateSystem)
 	m.HandleFunc("PUT /api/system/hostname", s.setHostname)
+
+	m.HandleFunc("GET /api/power", s.powerStatus)
+	m.HandleFunc("GET /api/power/settings", s.powerSettings)
+	m.HandleFunc("PUT /api/power/settings", s.updatePowerSettings)
+	m.HandleFunc("GET /api/power/history", s.powerHistory)
 
 	m.HandleFunc("GET /api/wifi", s.wifi)
 	m.HandleFunc("GET /api/wifi/scan", s.wifiScan)

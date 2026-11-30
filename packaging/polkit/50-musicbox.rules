@@ -1,5 +1,5 @@
-// musicboxd (user musicbox) manages Wi-Fi, the setup hotspot and the
-// device name without root (DESIGN.md §5.3).
+// musicboxd (user musicbox) manages Wi-Fi, the setup hotspot, the device
+// name and low-battery shutdown without root (DESIGN.md §5.3).
 polkit.addRule(function (action, subject) {
 	if (subject.user !== "musicbox") {
 		return polkit.Result.NOT_HANDLED;
@@ -9,6 +9,12 @@ polkit.addRule(function (action, subject) {
 	}
 	if (action.id === "org.freedesktop.hostname1.set-hostname" ||
 	    action.id === "org.freedesktop.hostname1.set-static-hostname") {
+		return polkit.Result.YES;
+	}
+	// Clean shutdown before the battery runs out (§9.4).
+	if (action.id === "org.freedesktop.login1.power-off" ||
+	    action.id === "org.freedesktop.login1.power-off-multiple-sessions" ||
+	    action.id === "org.freedesktop.login1.power-off-ignore-inhibit") {
 		return polkit.Result.YES;
 	}
 	return polkit.Result.NOT_HANDLED;

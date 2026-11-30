@@ -155,3 +155,28 @@ func TestJSONSettings(t *testing.T) {
 		t.Error("SetJSON overwrote scheduler settings")
 	}
 }
+
+func TestPowerHistory(t *testing.T) {
+	s, _ := open(t)
+	ctx := context.Background()
+	base := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	soc := 0.8
+	for i := 0; i < 3; i++ {
+		m := PowerMinute{At: base.Add(time.Duration(i) * time.Minute), Volts: 13.1, Amps: 2}
+		if i == 1 {
+			m.SoC = &soc
+		}
+		if err := s.AddPowerMinute(ctx, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := s.PowerHistory(ctx, base, base.Add(2*time.Minute))
+	if err != nil || len(got) != 2 || got[0].SoC != nil || got[1].SoC == nil || *got[1].SoC != 0.8 {
+		t.Fatalf("history %+v %v", got, err)
+	}
+	// A minute 31 days later prunes the old ones.
+	s.AddPowerMinute(ctx, PowerMinute{At: base.Add(31 * 24 * time.Hour), Volts: 13, Amps: 1})
+	if got, _ := s.PowerHistory(ctx, base, base.Add(time.Hour)); len(got) != 0 {
+		t.Errorf("not pruned: %d", len(got))
+	}
+}

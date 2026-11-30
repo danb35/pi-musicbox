@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"math"
 	"sync"
 	"time"
 )
@@ -70,6 +71,7 @@ type Reconciler struct {
 	manual   PlayRequest          // what a manual Play override plays
 	manualN  int                  // bumped on each manual Play, so a new request restarts
 	finished map[string]time.Time // window key → window stop, for pruning
+	battery  *Battery
 	state    State
 
 	// OnFinished, if set, is called when a window ends early, so it can
@@ -175,6 +177,7 @@ func (r *Reconciler) input(now time.Time) Input {
 		Location:   r.cfg.Location,
 		QuietHours: r.cfg.QuietHours,
 		Override:   r.override,
+		Battery:    r.battery,
 		Finished:   func(w Window) bool { _, ok := r.finished[w.Key()]; return ok },
 	}
 }
@@ -221,7 +224,7 @@ func (r *Reconciler) step(ctx context.Context, now time.Time) time.Time {
 	}
 	st := Evaluate(r.input(now))
 	r.state = st
-	cfg, manual := r.cfg, r.manual
+	cfg, manual, battery := r.cfg, r.manual, r.battery
 	manualKey := fmt.Sprintf("manual#%d", r.manualN)
 	r.mu.Unlock()
 	if r.OnState != nil {
@@ -253,7 +256,7 @@ func (r *Reconciler) step(ctx context.Context, now time.Time) time.Time {
 				Playlist: s.Playlist,
 				Shuffle:  s.Shuffle,
 				Repeat:   s.Repeat,
-				Volume:   capVolume(s.Volume, cfg.MaxVolume),
+				Volume:   battery.scaleVolume(capVolume(s.Volume, cfg.MaxVolume)),
 				FadeIn:   time.Duration(s.FadeIn),
 			})
 		}
@@ -309,6 +312,15 @@ func (r *Reconciler) start(ctx context.Context, p playing, req PlayRequest) {
 	}
 }
 
+// SetBattery applies the low-battery policy (nil for none) and
+// re-evaluates (§9.4).
+func (r *Reconciler) SetBattery(b *Battery) {
+	r.mu.Lock()
+	r.battery = b
+	r.mu.Unlock()
+	r.Wake()
+}
+
 // RestoreFinished loads windows that ended early before a restart, so
 // they don't start again (e.g. a playlist that ran out). Call before Run.
 func (r *Reconciler) RestoreFinished(m map[string]time.Time) {
@@ -350,4 +362,12 @@ func capVolume(v, max int) int {
 		return max
 	}
 	return v
+}
+
+// scaleVolume applies Conserve's volume scale to a scheduled show.
+func (b *Battery) scaleVolume(v int) int {
+	if b == nil || b.VolumeScale <= 0 || b.VolumeScale >= 1 {
+		return v
+	}
+	return int(math.Round(float64(v) * b.VolumeScale))
 }
