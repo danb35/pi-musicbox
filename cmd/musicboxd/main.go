@@ -1,26 +1,31 @@
-// Command musicboxd is the music box daemon. In this first cut it runs the
-// scheduler against MPD: it reads a JSON schedule file (reloaded on
-// SIGHUP), starts and stops playlists with fades, and resumes a show after
-// a restart or power cut. The HTTP API, SQLite store, Wi-Fi and power
-// management come in later phases (DESIGN.md §14).
+// Command musicboxd is the music box daemon. It runs the scheduler against
+// MPD from the settings and schedules in its SQLite database, starts and
+// stops playlists with fades, switches the amp, and resumes a show after a
+// restart or power cut. Wi-Fi and battery management come in later phases
+// (DESIGN.md §14).
 package main
 
 import (
 	"context"
+	"errors"
 	"flag"
+	"io/fs"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 	_ "time/tzdata" // fallback if the system has no zoneinfo
 
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/mpd"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/power"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/scheduler"
+	"forgejo.familybrown.org/dan/pi-musicbox/internal/store"
 )
 
 func main() {
-	config := flag.String("config", "/etc/musicbox/schedules.json", "schedule file (JSON)")
+	dbPath := flag.String("db", "/data/musicbox/musicbox.db", "SQLite database")
+	importPath := flag.String("import", "/etc/musicbox/schedules.json", "schedule file (JSON) to import when the database is empty")
 	mpdAddr := flag.String("mpd", mpd.DefaultSocket, "MPD socket path or host:port")
 	debug := flag.Bool("debug", false, "debug logging")
 	ampChip := flag.String("amp-chip", "gpiochip0", "GPIO chip for the amp switch")
@@ -35,12 +40,22 @@ func main() {
 	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
 
-	cfg, err := scheduler.ReadConfigFile(*config)
+	db, err := store.Open(*dbPath)
+	if err != nil {
+		log.Error("opening database", "err", err)
+		os.Exit(1)
+	}
+	defer db.Close()
+	if err := importOnce(db, *importPath, log); err != nil {
+		log.Error("importing schedules", "path", *importPath, "err", err)
+		os.Exit(1)
+	}
+	cfg, err := db.Config(context.Background())
 	if err != nil {
 		log.Error("loading schedules", "err", err)
 		os.Exit(1)
 	}
-	log.Info("loaded schedules", "path", *config, "count", len(cfg.Schedules), "tz", cfg.Location.TZ)
+	log.Info("loaded schedules", "db", *dbPath, "count", len(cfg.Schedules), "tz", cfg.Location.TZ, "location_set", !cfg.Location.NoCoords)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -64,13 +79,23 @@ func main() {
 		log.Info("amp switch", "chip", *ampChip, "gpio", *ampLine, "lead", *ampLead, "hold", *ampHold)
 	}
 	r := scheduler.NewReconciler(player, cfg, log)
+	if fin, err := db.FinishedWindows(context.Background()); err != nil {
+		log.Warn("loading finished windows", "err", err)
+	} else {
+		r.RestoreFinished(fin)
+	}
+	r.OnFinished = func(key string, stop time.Time) {
+		if err := db.MarkFinished(context.Background(), key, stop); err != nil {
+			log.Warn("saving finished window", "err", err)
+		}
+	}
 	go client.Watch(ctx, log, r.Wake)
 
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
 	go func() {
 		for range hup {
-			cfg, err := scheduler.ReadConfigFile(*config)
+			cfg, err := db.Config(context.Background())
 			if err != nil {
 				log.Error("reload failed; keeping previous schedules", "err", err)
 				continue
@@ -86,4 +111,26 @@ func main() {
 	}
 	// The deferred cleanup switches the amp off; MPD is left as it is.
 	log.Info("shutting down")
+}
+
+// importOnce brings a Phase 1 JSON schedule file into an empty database.
+// A missing file is fine.
+func importOnce(db *store.Store, path string, log *slog.Logger) error {
+	ctx := context.Background()
+	empty, err := db.Empty(ctx)
+	if err != nil || !empty || path == "" {
+		return err
+	}
+	f, err := scheduler.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := db.Import(ctx, f); err != nil {
+		return err
+	}
+	log.Info("imported schedule file", "path", path, "schedules", len(f.Schedules))
+	return nil
 }

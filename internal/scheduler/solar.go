@@ -59,6 +59,9 @@ func (d Date) String() string { return fmt.Sprintf("%04d-%02d-%02d", d.Year, int
 type Location struct {
 	Lat, Lon float64
 	TZ       *time.Location
+	// NoCoords is set when the location isn't known yet; solar triggers
+	// then fail with ErrNoLocation.
+	NoCoords bool
 }
 
 // ErrNoSolarEvent means the sun never reaches the event's altitude that day
@@ -74,6 +77,9 @@ var suncalcName = map[SolarEvent]suncalc.DayTimeName{
 
 // SolarTime returns when ev happens on day d at loc, rounded to the second.
 func SolarTime(d Date, ev SolarEvent, loc Location) (time.Time, error) {
+	if loc.NoCoords {
+		return time.Time{}, ErrNoLocation
+	}
 	name, ok := suncalcName[ev]
 	if !ok {
 		return time.Time{}, fmt.Errorf("unknown solar event %q", ev)

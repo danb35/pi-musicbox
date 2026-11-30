@@ -39,6 +39,7 @@ fi
 step "Data directories"
 install -d -m 0755 /data
 install -d -o musicbox -g audio -m 2775 /data/music
+install -d -o musicbox -g musicbox -m 0750 /data/musicbox
 install -d -o mpd -g audio -m 2775 /data/playlists
 install -d -o mpd -g audio -m 0755 /data/mpd
 
@@ -75,8 +76,8 @@ systemctl start mpd.socket mpd.service
 systemctl restart musicboxd.service
 
 step "Done"
-echo "Edit /etc/musicbox/schedules.json (location, schedules), then: sudo systemctl reload musicboxd"
-echo "Check:  musicbox-schedule -config /etc/musicbox/schedules.json preview"
+echo "Schedules and settings live in /data/musicbox/musicbox.db. On first start musicboxd"
+echo "imports /etc/musicbox/schedules.json if present; after that, edit them in the web UI."
 echo "Logs:   journalctl -u musicboxd -f"
 if [ "${reboot_needed:-}" ]; then
 	echo

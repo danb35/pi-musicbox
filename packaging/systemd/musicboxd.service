@@ -9,7 +9,7 @@ User=musicbox
 Group=audio
 # gpio: /dev/gpiochip* for the amp switch (Pi OS gives it to group gpio).
 SupplementaryGroups=gpio
-ExecStart=/usr/bin/musicboxd -config /etc/musicbox/schedules.json
+ExecStart=/usr/bin/musicboxd
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=always
 RestartSec=5
@@ -21,6 +21,8 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
+# Database, and (Phase 2) uploads.
+ReadWritePaths=/data/musicbox /data/music
 
 [Install]
 WantedBy=multi-user.target
