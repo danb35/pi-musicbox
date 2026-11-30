@@ -69,7 +69,10 @@ systemctl daemon-reload
 udevadm control --reload
 systemctl enable mpd.socket musicbox-rtc-save.timer musicboxd.service
 systemctl restart systemd-journald
-systemctl restart mpd.socket mpd.service
+# Restarting mpd.socket while mpd.service runs is refused, leaving MPD
+# without socket activation (#8): stop both, then start them.
+systemctl stop mpd.service mpd.socket
+systemctl start mpd.socket mpd.service
 systemctl restart musicboxd.service
 
 step "Done"
