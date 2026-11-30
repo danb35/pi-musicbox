@@ -174,14 +174,14 @@ func (d *fakeDriver) StartHotspot(context.Context) error {
 	d.mode = ModeHotspot
 	return nil
 }
-func (d *fakeDriver) TryKnown(context.Context, time.Duration) bool {
+func (d *fakeDriver) TryKnown(context.Context, time.Duration) error {
 	d.tries++
 	if d.tryWorks {
 		d.mode = ModeClient
-	} else {
-		d.mode = ModeDisconnected
+		return nil
 	}
-	return d.tryWorks
+	d.mode = ModeDisconnected
+	return errors.New("no network with SSID found")
 }
 func (d *fakeDriver) HotspotClients(context.Context) (int, error) { return d.clients, nil }
 
@@ -312,5 +312,33 @@ func TestWatcherLetsOutsideReconnectFinish(t *testing.T) {
 	w.step(context.Background(), t0.Add(9*time.Minute+LinkLossGrace))
 	if d.started != 2 {
 		t.Error("didn't fall back once the reconnect had its full grace period")
+	}
+}
+
+func TestTryKnownRescansAndTriesEachInOrder(t *testing.T) {
+	f := &fakeNmcli{
+		answers: map[string]string{
+			"NAME,UUID,TYPE": "Home:u1:802-11-wireless:5\nWork:u2:802-11-wireless:0\n",
+			"show u1":        "Home\n", "show u2": "Office\n",
+		},
+		fail: map[string]error{"connection up u1": errors.New("No network with SSID 'Home' found")},
+	}
+	n := &NM{Iface: "wlan0", Run: f.run, NoSettle: true}
+	if err := n.TryKnown(context.Background(), time.Second); err != nil {
+		t.Fatalf("err %v", err)
+	}
+	order := []string{"connection down id musicbox-hotspot", "device wifi rescan", "connection up u1", "connection up u2"}
+	i := 0
+	for _, c := range f.calls {
+		if i < len(order) && strings.Contains(c, order[i]) {
+			i++
+		}
+	}
+	if i != len(order) {
+		t.Errorf("calls out of order or missing: %q", f.calls)
+	}
+	f.fail["connection up u2"] = errors.New("Secrets were required")
+	if err := n.TryKnown(context.Background(), time.Second); err == nil || !strings.Contains(err.Error(), "Office") {
+		t.Errorf("both failing: %v", err)
 	}
 }

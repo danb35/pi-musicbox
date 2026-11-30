@@ -13,7 +13,7 @@ type Driver interface {
 	Known(ctx context.Context) ([]Known, error)
 	EnsureHotspot(ctx context.Context, h HotspotConfig) error
 	StartHotspot(ctx context.Context) error
-	TryKnown(ctx context.Context, timeout time.Duration) bool
+	TryKnown(ctx context.Context, timeout time.Duration) error
 	HotspotClients(ctx context.Context) (int, error)
 }
 
@@ -162,12 +162,13 @@ func (w *Watcher) step(ctx context.Context, now time.Time) {
 			return // nothing to try
 		}
 		w.Log.Info("hotspot idle; trying known networks")
-		if w.D.TryKnown(ctx, TryTimeout) {
+		err := w.D.TryKnown(ctx, TryTimeout)
+		if err == nil {
 			w.Log.Info("back on a known network")
 			w.refresh(ctx)
 			return
 		}
-		w.Log.Info("no known network reachable; hotspot again")
+		w.Log.Info("no known network reachable; hotspot again", "err", err)
 		w.startHotspot(ctx, now)
 
 	case st.Mode == ModeClient:

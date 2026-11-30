@@ -49,6 +49,8 @@ type NM struct {
 	Iface string // e.g. wlan0
 	Run   Runner
 	IW    string // path to iw, for counting hotspot clients
+
+	NoSettle bool // skip TryKnown's pauses (tests)
 }
 
 // NewNM returns a client using the real nmcli.
@@ -387,16 +389,54 @@ func (n *NM) StartHotspot(ctx context.Context) error {
 	return err
 }
 
-// TryKnown takes the hotspot down and asks NM to join the best saved
-// network, waiting up to timeout. It reports whether that worked.
-func (n *NM) TryKnown(ctx context.Context, timeout time.Duration) bool {
-	n.nmcli(ctx, "connection", "down", "id", HotspotConnection)
-	_, err := n.nmcli(ctx, "--wait", strconv.Itoa(int(timeout/time.Second)), "device", "connect", n.Iface)
+// TryKnown takes the hotspot down and brings up the saved networks in
+// priority order until one connects, each with up to timeout. The radio
+// gets a moment to leave AP mode and a fresh scan first; asking NM straight
+// away fails within seconds because nothing has been scanned yet.
+func (n *NM) TryKnown(ctx context.Context, timeout time.Duration) error {
+	known, err := n.Known(ctx)
 	if err != nil {
-		return false
+		return err
 	}
-	st, err := n.Status(ctx)
-	return err == nil && st.Mode == ModeClient
+	if len(known) == 0 {
+		return errors.New("no saved networks")
+	}
+	if _, err := n.nmcli(ctx, "connection", "down", "id", HotspotConnection); err != nil {
+		return fmt.Errorf("taking the hotspot down: %w", err)
+	}
+	pause := func(d time.Duration) error {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(d * n.settle()):
+		}
+		return nil
+	}
+	if err := pause(2 * time.Second); err != nil {
+		return err
+	}
+	n.nmcli(ctx, "device", "wifi", "rescan", "ifname", n.Iface) // best effort
+	if err := pause(4 * time.Second); err != nil {
+		return err
+	}
+	wait := strconv.Itoa(int(timeout / time.Second))
+	var errs []error
+	for _, k := range known {
+		if _, err := n.nmcli(ctx, "--wait", wait, "connection", "up", k.UUID, "ifname", n.Iface); err == nil {
+			return nil
+		} else {
+			errs = append(errs, fmt.Errorf("%s: %w", k.SSID, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// settle scales TryKnown's pauses; NoSettle (tests) makes them zero.
+func (n *NM) settle() time.Duration {
+	if n.NoSettle {
+		return 0
+	}
+	return 1
 }
 
 // HotspotClients counts devices that have joined the hotspot. Stations

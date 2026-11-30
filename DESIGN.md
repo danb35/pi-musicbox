@@ -314,10 +314,13 @@ GET    /api/schedules               POST /api/schedules
 PUT    /api/schedules/{id}          DELETE /api/schedules/{id}
 POST   /api/schedules/{id}/run      play its playlist now, as a manual Play
 GET    /api/schedules/preview       ?days=7  → resolved start/stop times
-GET    /api/wifi                    known + scanned networks, current state
-POST   /api/wifi/connect {ssid, psk}
-DELETE /api/wifi/{ssid}
+GET    /api/wifi                    current state, saved networks, hotspot settings
+GET    /api/wifi/scan               networks in range
+POST   /api/wifi/connect {ssid, psk}   202; joins in the background (§8.2 step 5)
+DELETE /api/wifi/known/{name}       forget a saved network
 PUT    /api/wifi/hotspot {ssid, psk}
+POST   /api/wifi/hotspot/start      start the hotspot now
+PUT    /api/system/hostname {hostname}
 GET    /api/outputs                 PUT /api/outputs/active
 POST   /api/outputs/test
 GET    /api/bluetooth/scan          POST /api/bluetooth/{mac}/pair  DELETE …
@@ -567,20 +570,36 @@ there too, so pre-seeding Wi-Fi at flash time works with no extra steps.
 2. If none, activate the **hotspot profile**:
    - `802-11-wireless.mode=ap`, `ipv4.method=shared` (NM runs dnsmasq for
      DHCP), address `10.42.0.1`.
-   - SSID `MusicBox-XXXX` (last 4 of MAC), **WPA2** with a default password
-     printed in the docs / on a sticker; changeable in the UI. Because it's
-     WPA2-protected, hotspot mode gets **full UI access**, not just a Wi-Fi
-     page.
+   - SSID `MusicBox-XXXX` (last 4 of MAC), **WPA2** with the fixed default
+     password **`musicbox`** (decided 2026-11-30), documented and changeable
+     in the UI. Because it's WPA2-protected, hotspot mode gets **full UI
+     access**, not just a Wi-Fi page. Anyone who knows the project's default
+     can join a box whose owner hasn't changed it; Settings shows the
+     password so it can be changed and written on a label.
+   - Profile details: WPA2-only (`proto rsn`, CCMP), 2.4 GHz, IPv6 off,
+     **PMF disabled**. brcmfmac's AP mode rejects correct passwords with
+     PMF on (#16). Never autoconnected; the watcher brings it up.
 3. **Captive portal:**
-   - `/etc/NetworkManager/dnsmasq-shared.d/captive.conf`:
+   - `/etc/NetworkManager/dnsmasq-shared.d/musicbox-captive.conf`:
      `address=/#/10.42.0.1` (all DNS → the Pi).
    - Caddy answers OS connectivity probes (`/generate_204`,
      `/hotspot-detect.html`, `/ncsi.txt`, `/connecttest.txt`, …) with a
-     redirect to `http://10.42.0.1/`, so phones pop up the UI.
+     redirect to `http://10.42.0.1/`, so phones pop up the UI. Only
+     requests from `10.42.0.0/24` are redirected. Verified with a phone:
+     joining pops up the UI.
 4. **Retry known networks** every 5 min while in hotspot mode — but only when
    no hotspot clients are associated (the single radio can't scan without
    disrupting the AP). Concurrent AP+STA via a virtual `uap0` interface is
    avoided as unreliable on brcmfmac.
+   - Only **authorized** stations count as clients (`iw station dump`). A
+     phone retrying a wrong password would otherwise hold the box on the
+     hotspot forever (#17).
+   - A retry takes the hotspot down, waits 2 s, rescans, waits 4 s, then
+     brings up each saved network in priority order. Trying at once fails
+     within seconds because NM has no scan results right after AP mode
+     (#19).
+   - If something else takes the interface off the hotspot, the link-loss
+     grace restarts from that moment (#18).
 5. **Safe switching:** joining a new network from the UI shows, before acting:
    "MusicBox will now join *HomeWiFi*. Reconnect your phone to *HomeWiFi* and
    go to **http://musicbox.local**." musicboxd then tries the new profile for
@@ -603,9 +622,16 @@ there too, so pre-seeding Wi-Fi at flash time works with no extra steps.
 
 ### 8.4 mDNS and HTTPS
 
-- `avahi-daemon` advertises `<hostname>.local`; hostname changes go through
-  `hostnamectl` and an Avahi restart. Also advertise `_http._tcp` so the
-  device shows up in Bonjour browsers.
+- `avahi-daemon` advertises `<hostname>.local`. Renaming runs
+  `hostnamectl set-hostname` (allowed for `musicbox` by polkit), then
+  `avahi-set-host-name`, because Avahi doesn't follow hostname changes on
+  its own (`musicbox` is in `netdev`, which Avahi lets call SetHostName).
+  `libnss-myhostname` resolves the device's own name, and the installer
+  removes the `127.0.1.1` line from `/etc/hosts`, so renaming never leaves
+  a stale entry (sudo would complain). Verified: `music` → `music-test` →
+  `music`, each resolving from another machine at once.
+- Still to do: advertise `_http._tcp` so the device shows up in Bonjour
+  browsers.
 - Plain HTTP only. `tls internal` would trigger certificate warnings that are
   worse for the target users than the risk on a home LAN. Consequences
   accepted: no browser geolocation, no installable PWA.
@@ -956,6 +982,7 @@ DESIGN.md
 | 2026-11-30 | Phase 2 store: SQLite at `/data/musicbox/musicbox.db`, schedules as JSON documents; location may be unset (solar schedules then skipped with a warning) |
 | 2026-11-30 | Phase 2 API on a unix socket (group `musicbox`, Caddy joins it); SSE carries full status snapshots; playlist renames follow into schedules, deletes of in-use playlists refused |
 | 2026-11-30 | Phase 2 UI: Svelte 5 SPA with hash routing, built in Docker; Caddy 2.6 (Debian 13) serves it and proxies `/api` to the unix socket. City search for location deferred: lat/lon + time zone picker for now |
+| 2026-11-30 | Phase 3: Wi-Fi via `nmcli` (not raw D-Bus): NM's own stable client, easy to parse and test. Polkit rule grants the `musicbox` user NetworkManager and hostname1. Hotspot password is a **fixed default `musicbox`**, changeable (resolves §16) |
 | 2026-11-29 | Battery is ABKpower 12 V 20 Ah (~205 Wh usable, 20 A BMS, no data port, no low-temp charge cutoff listed); no freezing expected, so no cold-charge hardware; INA226 shunt (see 11-30 entry); re-anchor voltage defaults to 14.0 V until the controller's values are known |
 
 ## 16. Open questions
@@ -971,6 +998,4 @@ DESIGN.md
 - Recovery after low-battery shutdown: LVD module or power-management HAT
   (§9.4)?
 - Battery and panel sizing once real draw is measured (§9.1).
-- Default hotspot password scheme: fixed default vs. per-device (derived from
-  serial and printed on a label)?
 - Project name — `pi-musicbox` is a placeholder.
