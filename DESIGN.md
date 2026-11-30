@@ -225,7 +225,7 @@ volatile journald, the RTC units and `musicboxd`.
                          │  ├─ outputs / Bluetooth  → MPD, BlueZ D-Bus    │
                          │  ├─ power    → amp GPIO, INA226 (I2C)          │
                          │  ├─ system (hostname, tz, time, reboot)        │
-                         │  └─ settings             → /data/musicbox.db   │
+                         │  └─ settings  → /data/musicbox/musicbox.db     │
                          │            │ MPD protocol (unix socket)        │
                          │           MPD ──► ALSA ──► I2S ──► PCM5102A    │
                          │             └──► BlueALSA ──► BT speaker       │
@@ -394,10 +394,9 @@ Global settings that affect all schedules:
   The new one mutes MPD, switches the amp on, waits the lead time and
   ramps the volume back over 2 s, so the amp never comes on into
   full-volume audio. Measured on the Pi: about 0.2 s with the amp off,
-  then 3.5 s back to full volume. Which windows already finished is kept
-  in memory only, so after a reboot a show that ended early (playlist ran
-  out) would start again if its window is still open. Persist this with the
-  SQLite store (Phase 2).
+  then 3.5 s back to full volume. Windows that ended early are saved in
+  the database (pruned after two days), so a reboot doesn't restart a show
+  whose playlist already ran out.
 - Fades are software volume ramps over MPD's `setvol` in 200 ms steps. A
   scheduled stop starts its fade-out at the stop time. Stopping restores the
   previous volume after `stop`, so the next client isn't silent.
@@ -806,8 +805,14 @@ anyone deploying where it freezes.
   database/state.
 - **journald** `Storage=volatile` (logs in RAM); an optional "Download logs"
   button in Settings.
-- **SQLite** in WAL mode with `synchronous=NORMAL`; config files written
-  atomically (temp → fsync → rename).
+- **SQLite** (`/data/musicbox/musicbox.db`, owned by `musicbox`) in WAL
+  mode with `synchronous=NORMAL`; config files written atomically (temp →
+  fsync → rename). Schedules are stored as JSON documents in the API's
+  format, so new schedule fields don't need schema migrations. Settings and
+  "finished window" records have their own tables, and the schema version
+  is in `PRAGMA user_version`. On first start, if the database is empty,
+  musicboxd imports `/etc/musicbox/schedules.json` (the Phase 1 file
+  format), if it exists.
 - **Optional read-only root** via raspi-config's overlay FS; all writes then
   go to `/data`. Updates require temporarily disabling the overlay.
 - Optional: auto-mount a USB stick read-only as an extra music source.
@@ -902,6 +907,7 @@ DESIGN.md
 | 2026-11-30 | Scheduler core in `internal/scheduler` (pure, no I/O) plus `musicbox-schedule` CLI reading a JSON schedule file; DST, end-of-playlist cap and filter-on-start-day rules added to §6.3 |
 | 2026-11-30 | `musicboxd` Phase 1: reconcile loop (`internal/scheduler`) driving MPD (`internal/mpd`, gompd) from a JSON schedule file reloaded on SIGHUP, until the SQLite store and API exist. Reconciler only stops its own playback; self-ended playback ends the window (§6.2) |
 | 2026-11-30 | Amp switch on GPIO17 via the GPIO character device (go-gpiocdev), following MPD playback with 1.5 s lead and 30 s hold; released as input with pull-down on exit, plus `pinctrl` in `ExecStopPost`. OS setup is a re-runnable `install-pi.sh` from a `make dist` tarball; RTC handled by a udev-triggered `hwclock --hctosys` and an hourly NTP-gated `--systohc` |
+| 2026-11-30 | Phase 2 store: SQLite at `/data/musicbox/musicbox.db`, schedules as JSON documents; location may be unset (solar schedules then skipped with a warning) |
 | 2026-11-29 | Battery is ABKpower 12 V 20 Ah (~205 Wh usable, 20 A BMS, no data port, no low-temp charge cutoff listed); no freezing expected, so no cold-charge hardware; INA226 shunt (see 11-30 entry); re-anchor voltage defaults to 14.0 V until the controller's values are known |
 
 ## 16. Open questions
