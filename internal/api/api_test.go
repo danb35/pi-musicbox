@@ -454,3 +454,23 @@ func TestEventsStream(t *testing.T) {
 		t.Errorf("event %+v", st)
 	}
 }
+
+func TestPreviewDraft(t *testing.T) {
+	e := newEnv(t)
+	draft := evening("Draft", 17)
+	draft["enabled"] = false
+	var days []previewDay
+	if code := e.do("POST", "/api/schedules/preview", map[string]any{"schedule": draft, "days": 3}, &days); code != 200 || len(days) != 3 {
+		t.Fatalf("draft preview: %d %+v", code, days)
+	}
+	if w := days[0].Windows; len(w) != 1 || w[0].Name != "Draft" || w[0].Start.In(e.tz).Hour() != 17 {
+		t.Errorf("windows %+v", w)
+	}
+	draft["stop"] = map[string]any{"kind": "duration"}
+	if code := e.do("POST", "/api/schedules/preview", map[string]any{"schedule": draft}, nil); code != 400 {
+		t.Errorf("invalid draft: %d", code)
+	}
+	if n := len(e.ctl.Config().Schedules); n != 0 {
+		t.Errorf("draft leaked into scheduler: %d schedules", n)
+	}
+}

@@ -1,0 +1,29 @@
+# pi-musicbox: static UI + reverse proxy to musicboxd (DESIGN.md §4).
+# Installed as /etc/caddy/Caddyfile.
+# Targets Caddy 2.6 (Debian 13). The admin API stays on (localhost only):
+# Debian's caddy.service uses it for `systemctl reload caddy`.
+{
+	auto_https off
+}
+
+:80 {
+	encode zstd gzip
+
+	# Captive-portal probes are added with the hotspot (Phase 3, §8.2).
+
+	handle /api/* {
+		# Uploads can be large and slow over weak Wi-Fi; SSE streams are
+		# long-lived. Flush immediately so events arrive at once.
+		reverse_proxy unix//run/musicbox/api.sock {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		root * /usr/share/musicbox/web
+		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+		header /index.html Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

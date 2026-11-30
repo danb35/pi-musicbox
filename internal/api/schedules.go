@@ -223,3 +223,33 @@ func touchesQuiet(cfg scheduler.Config, w scheduler.Window) bool {
 	}
 	return false
 }
+
+// previewDraft resolves one unsaved schedule, so the editor can show real
+// times while it's being built (§7.5). Body: {"schedule": {...}, "days": 7}.
+func (s *Server) previewDraft(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Schedule scheduler.Schedule `json:"schedule"`
+		Days     int                `json:"days"`
+	}
+	if err := decode(r, &b); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if b.Days == 0 {
+		b.Days = 7
+	}
+	if b.Days < 1 || b.Days > 31 {
+		s.fail(w, r, bad("days must be 1–31"))
+		return
+	}
+	sc := b.Schedule
+	sc.Enabled = true // preview what it would do
+	if err := sc.Validate(); err != nil {
+		s.fail(w, r, badRequest{err})
+		return
+	}
+	cfg := s.Control.Config()
+	cfg.Schedules = []scheduler.Schedule{sc}
+	from := scheduler.DateOf(s.now().In(cfg.Location.TZ))
+	writeJSON(w, http.StatusOK, buildPreview(cfg, scheduler.Preview(cfg.Schedules, cfg.Location, from, b.Days)))
+}
