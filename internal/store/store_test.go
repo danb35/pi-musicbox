@@ -134,3 +134,24 @@ func TestFinishedWindows(t *testing.T) {
 		t.Errorf("finished: %v %v", m, err)
 	}
 }
+
+func TestJSONSettings(t *testing.T) {
+	s, _ := open(t)
+	ctx := context.Background()
+	var v struct{ SSID string }
+	if ok, err := s.GetJSON(ctx, "hotspot", &v); ok || err != nil {
+		t.Fatalf("unset: %v %v", ok, err)
+	}
+	if err := s.SetJSON(ctx, "hotspot", map[string]string{"SSID": "MusicBox-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := s.GetJSON(ctx, "hotspot", &v); !ok || v.SSID != "MusicBox-1" {
+		t.Errorf("got %v %+v", ok, v)
+	}
+	if empty, _ := s.Empty(ctx); !empty {
+		t.Error("hotspot setting made the database non-empty for import")
+	}
+	if err := s.SetJSON(ctx, settingsKey, 1); err == nil {
+		t.Error("SetJSON overwrote scheduler settings")
+	}
+}

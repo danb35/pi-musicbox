@@ -131,6 +131,15 @@
 
   <div class="row chips">
     <span class="chip">🕓 {fmtTime(st.time, tz)} <span class="muted">{tz}</span></span>
+    {#if st.wifi}
+      {#if st.wifi.mode === 'client'}
+        <span class="chip">📶 {st.wifi.ssid}</span>
+      {:else if st.wifi.mode === 'hotspot'}
+        <span class="chip warn">📡 Hotspot {st.wifi.ssid}</span>
+      {:else}
+        <span class="chip warn">📶 Not connected</span>
+      {/if}
+    {/if}
   </div>
 {/if}
 

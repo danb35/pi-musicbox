@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/mpd"
+	"forgejo.familybrown.org/dan/pi-musicbox/internal/netwatch"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/scheduler"
 )
 
@@ -31,6 +32,9 @@ type statusJSON struct {
 
 	LocationSet bool          `json:"location_set"`
 	Warnings    []warningJSON `json:"warnings"`
+
+	Hostname string           `json:"hostname,omitempty"`
+	Wifi     *netwatch.Status `json:"wifi,omitempty"`
 }
 
 func (s *Server) status(ctx context.Context) statusJSON {
@@ -66,6 +70,11 @@ func (s *Server) status(ctx context.Context) statusJSON {
 		if out.NextShow != nil {
 			break
 		}
+	}
+	out.Hostname = s.hostname()
+	if s.Net != nil {
+		ws := s.Net.Status()
+		out.Wifi = &ws
 	}
 	if ps, err := s.Music.Status(ctx); err != nil {
 		out.PlayerError = err.Error()

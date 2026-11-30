@@ -22,9 +22,11 @@ import (
 
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/api"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/mpd"
+	"forgejo.familybrown.org/dan/pi-musicbox/internal/netwatch"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/power"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/scheduler"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/store"
+	"forgejo.familybrown.org/dan/pi-musicbox/internal/system"
 )
 
 func main() {
@@ -39,6 +41,7 @@ func main() {
 	listen := flag.String("listen", "unix:/run/musicbox/api.sock", `API address: "unix:/path" or host:port`)
 	musicDir := flag.String("music-dir", "/data/music", "MPD's music directory (uploads go here)")
 	webDir := flag.String("web", "", "also serve the web UI from this directory (development; Caddy does it on the device)")
+	wifiIface := flag.String("wifi", "wlan0", `Wi-Fi interface to manage (hotspot fallback, §8); "" to leave Wi-Fi alone`)
 	flag.Parse()
 
 	level := slog.LevelInfo
@@ -96,7 +99,29 @@ func main() {
 			log.Warn("saving finished window", "err", err)
 		}
 	}
-	srv := &api.Server{Music: client, Control: r, DB: db, MusicDir: *musicDir, Log: log}
+	srv := &api.Server{Music: client, Control: r, DB: db, MusicDir: *musicDir, Log: log,
+		Hostname:    system.Hostname,
+		SetHostname: func(ctx context.Context, name string) error { return system.SetHostname(ctx, name, nil) },
+	}
+	if *wifiIface != "" {
+		nm := netwatch.NewNM(*wifiIface)
+		mgr := &netwatch.Manager{NM: nm, Log: log,
+			Load: func(ctx context.Context) (h netwatch.HotspotConfig, ok bool, err error) {
+				ok, err = db.GetJSON(ctx, "hotspot", &h)
+				return h, ok, err
+			},
+			Save: func(ctx context.Context, h netwatch.HotspotConfig) error { return db.SetJSON(ctx, "hotspot", h) },
+		}
+		mgr.Watcher = &netwatch.Watcher{D: nm, Log: log, OnChange: srv.Notify,
+			Hotspot: func() netwatch.HotspotConfig { return mgr.Hotspot(context.Background()) }}
+		// Keep the hotspot profile ready, so falling back is just "up".
+		if err := nm.EnsureHotspot(ctx, mgr.Hotspot(ctx)); err != nil {
+			log.Warn("preparing hotspot profile", "err", err)
+		}
+		srv.Net = mgr
+		go mgr.Watcher.Run(ctx)
+		log.Info("managing Wi-Fi", "iface", *wifiIface, "hotspot", mgr.Hotspot(ctx).SSID)
+	}
 	r.OnState = func(scheduler.State) { srv.Notify() }
 	go client.Watch(ctx, log, func(sub string) {
 		if sub == "" || sub == "player" {

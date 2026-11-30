@@ -9,7 +9,15 @@
 :80 {
 	encode zstd gzip
 
-	# Captive-portal probes are added with the hotspot (Phase 3, §8.2).
+	# Captive portal (§8.2): phones on the setup hotspot check connectivity
+	# with these URLs (DNS points every name at us). Redirecting them makes
+	# the phone pop up the UI. Only hotspot clients (10.42.0.0/24) are
+	# redirected; on the home network these paths are never asked for.
+	@probe {
+		remote_ip 10.42.0.0/24
+		path /generate_204 /gen_204 /hotspot-detect.html /library/test/success.html /ncsi.txt /connecttest.txt /redirect /success.txt /canonical.html /check_network_status.txt
+	}
+	redir @probe http://10.42.0.1/ 302
 
 	handle /api/* {
 		# Uploads can be large and slow over weak Wi-Fi; SSE streams are

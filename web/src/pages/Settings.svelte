@@ -1,6 +1,7 @@
 <script>
   import { api } from '../lib/api.js'
   import { fmtTime } from '../lib/format.js'
+  import WifiSettings from './WifiSettings.svelte'
 
   let sys = $state(null)
   let form = $state(null)
@@ -30,6 +31,31 @@
   }
   load()
 
+  let hostname = $state('')
+  let renaming = $state(false)
+  $effect(() => { if (sys && !hostname) hostname = sys.hostname || '' })
+
+  async function rename() {
+    error = ''
+    const name = hostname.trim().toLowerCase()
+    if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(name)) {
+      error = 'Use lowercase letters, digits and hyphens (no spaces), e.g. front-yard.'
+      return
+    }
+    if (name === sys.hostname) return
+    if (!confirm(`Rename the music box to “${name}”? It will be at http://${name}.local from now on.`)) return
+    renaming = true
+    try {
+      await api.put('/system/hostname', { hostname: name })
+      if (location.hostname.endsWith('.local')) {
+        location.href = `http://${name}.local/#/settings`
+      } else {
+        sys.hostname = name
+        saved = true
+      }
+    } catch (e) { error = e.message } finally { renaming = false }
+  }
+
   async function save() {
     error = ''
     saved = false
@@ -57,6 +83,17 @@
 {#if saved}<div class="banner">Saved.</div>{/if}
 
 {#if form}
+  <WifiSettings />
+
+  <section class="card stack">
+    <h2>Device name</h2>
+    <p class="muted small">The music box is at <strong>http://{sys.hostname}.local</strong> on your Wi-Fi.</p>
+    <div class="row">
+      <input type="text" bind:value={hostname} class="grow" autocapitalize="off" aria-label="Device name" />
+      <button onclick={rename} disabled={renaming}>Rename</button>
+    </div>
+  </section>
+
   <section class="card stack">
     <h2>Location and time</h2>
     <p class="muted small">Needed for sunrise and sunset schedules. Find your coordinates on any map app (long-press a spot).</p>
