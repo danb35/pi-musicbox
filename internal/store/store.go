@@ -237,7 +237,7 @@ func (s *Store) Config(ctx context.Context) (scheduler.Config, error) {
 // Empty reports whether nothing has been configured yet.
 func (s *Store) Empty(ctx context.Context) (bool, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM schedules) + (SELECT count(*) FROM settings)`).Scan(&n)
+	err := s.db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM schedules) + (SELECT count(*) FROM settings WHERE key = ?)`, settingsKey).Scan(&n)
 	return n == 0, err
 }
 
@@ -291,5 +291,33 @@ func (s *Store) MarkFinished(ctx context.Context, key string, stop time.Time) er
 		return err
 	}
 	_, err := s.db.ExecContext(ctx, `DELETE FROM finished_windows WHERE stop < ?`, time.Now().Add(-48*time.Hour).Unix())
+	return err
+}
+
+// GetJSON loads the setting key into v. ok is false if it isn't set.
+func (s *Store) GetJSON(ctx context.Context, key string, v any) (ok bool, err error) {
+	var data string
+	err = s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, key).Scan(&data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, json.Unmarshal([]byte(data), v)
+}
+
+// SetJSON stores v as the setting key.
+func (s *Store) SetJSON(ctx context.Context, key string, v any) error {
+	if key == settingsKey {
+		return errors.New("use SaveSettings for scheduler settings")
+	}
+	data, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx,
+		`INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+		key, string(data))
 	return err
 }

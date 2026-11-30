@@ -12,14 +12,15 @@ step() { printf '\n== %s\n' "$*"; }
 
 step "Packages"
 apt-get update
-apt-get install -y --no-install-recommends mpd mpc util-linux-extra i2c-tools caddy
+apt-get install -y --no-install-recommends mpd mpc util-linux-extra i2c-tools caddy \
+	avahi-utils libnss-myhostname iw
 # fake-hwclock fights the DS3231 (DESIGN.md §3.2).
 apt-get purge -y fake-hwclock || true
 
 step "User"
 id musicbox >/dev/null 2>&1 ||
 	useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin musicbox
-usermod -a -G audio,gpio,i2c musicbox
+usermod -a -G audio,gpio,i2c,netdev musicbox
 
 step "Boot config"
 CONFIG=/boot/firmware/config.txt
@@ -35,6 +36,16 @@ else
 	cat "$tmp" >"$CONFIG" && rm "$tmp"
 	reboot_needed=1
 fi
+
+step "Networking (Wi-Fi, hotspot, device name)"
+install -m 0644 "$here/packaging/polkit/50-musicbox.rules" /etc/polkit-1/rules.d/
+install -D -m 0644 "$here/packaging/nm/musicbox-captive.conf" /etc/NetworkManager/dnsmasq-shared.d/musicbox-captive.conf
+# Resolve our own name without /etc/hosts, so renaming from the UI doesn't
+# leave a stale 127.0.1.1 entry (sudo would then complain).
+if ! grep -q '^hosts:.*myhostname' /etc/nsswitch.conf; then
+	sed -i 's/^hosts:\([[:space:]]*\)files/hosts:\1files myhostname/' /etc/nsswitch.conf
+fi
+sed -i '/^127\.0\.1\.1[[:space:]]/d' /etc/hosts
 
 step "Data directories"
 install -d -m 0755 /data

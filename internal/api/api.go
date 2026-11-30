@@ -55,6 +55,13 @@ type Server struct {
 	Log      *slog.Logger
 	Now      func() time.Time // for tests; time.Now if nil
 
+	// Net manages Wi-Fi; nil disables the Wi-Fi endpoints (development).
+	Net Network
+	// Hostname and SetHostname read and change the device name; nil
+	// SetHostname disables renaming.
+	Hostname    func() string
+	SetHostname func(ctx context.Context, name string) error
+
 	broker broker
 }
 
@@ -95,6 +102,14 @@ func (s *Server) Handler() http.Handler {
 
 	m.HandleFunc("GET /api/system", s.system)
 	m.HandleFunc("PUT /api/system", s.updateSystem)
+	m.HandleFunc("PUT /api/system/hostname", s.setHostname)
+
+	m.HandleFunc("GET /api/wifi", s.wifi)
+	m.HandleFunc("GET /api/wifi/scan", s.wifiScan)
+	m.HandleFunc("POST /api/wifi/connect", s.wifiConnect)
+	m.HandleFunc("DELETE /api/wifi/known/{name}", s.wifiForget)
+	m.HandleFunc("PUT /api/wifi/hotspot", s.wifiHotspot)
+	m.HandleFunc("POST /api/wifi/hotspot/start", s.wifiHotspotStart)
 
 	m.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusNotFound, "no such endpoint")
@@ -262,6 +277,14 @@ type systemJSON struct {
 	Settings scheduler.Settings `json:"settings"`
 	Time     time.Time          `json:"time"`
 	Timezone string             `json:"timezone"`
+	Hostname string             `json:"hostname,omitempty"`
+}
+
+func (s *Server) hostname() string {
+	if s.Hostname == nil {
+		return ""
+	}
+	return s.Hostname()
 }
 
 func (s *Server) system(w http.ResponseWriter, r *http.Request) {
@@ -271,7 +294,7 @@ func (s *Server) system(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := s.Control.Config()
-	writeJSON(w, http.StatusOK, systemJSON{Settings: set, Time: s.now().In(cfg.Location.TZ), Timezone: cfg.Location.TZ.String()})
+	writeJSON(w, http.StatusOK, systemJSON{Settings: set, Time: s.now().In(cfg.Location.TZ), Timezone: cfg.Location.TZ.String(), Hostname: s.hostname()})
 }
 
 func (s *Server) updateSystem(w http.ResponseWriter, r *http.Request) {

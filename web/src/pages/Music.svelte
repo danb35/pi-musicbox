@@ -1,4 +1,5 @@
 <script>
+  import { ask } from '../lib/ask.svelte.js'
   import { live } from '../lib/live.svelte.js'
   import { api, upload, encPath } from '../lib/api.js'
   import { fmtBytes, fmtSongTime } from '../lib/format.js'
@@ -53,7 +54,7 @@
   const clearDone = () => (queue = queue.filter((i) => i.status === 'uploading' || i.status === 'waiting'))
 
   async function remove(s) {
-    if (!confirm(`Delete “${title(s)}”? It will also be removed from any playlists.`)) return
+    if (!(await ask(`Delete “${title(s)}”? It will also be removed from any playlists.`, { ok: 'Delete', danger: true }))) return
     error = note = ''
     try {
       const res = await api.del('/library/' + encPath(s.file))

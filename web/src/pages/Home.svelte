@@ -2,12 +2,14 @@
   import { live } from '../lib/live.svelte.js'
   import { api } from '../lib/api.js'
   import { fmtTime, fmtDay } from '../lib/format.js'
+  import JoinNetwork from './JoinNetwork.svelte'
 
   let playlists = $state([])
   let choice = $state(localStorage.getItem('musicbox.playlist') || '')
   let shuffle = $state(localStorage.getItem('musicbox.shuffle') === '1')
   let error = $state('')
   let busy = $state(false)
+  let joinNotice = $state('')
 
   const st = $derived(live.status)
   const tz = $derived(st?.timezone)
@@ -84,6 +86,18 @@
 {#if !st}
   <p class="empty">Connecting to the music box…</p>
 {:else}
+  {#if st.wifi?.mode === 'hotspot' || joinNotice}
+    <!-- The captive portal lands here: offer Wi-Fi setup first. -->
+    <section class="card setup">
+      <h2>Connect the music box to Wi-Fi</h2>
+      {#if joinNotice}
+        <p>{joinNotice}</p>
+      {:else}
+        <p class="muted small">It's running its own setup hotspot because it can't reach a saved network. Pick your Wi-Fi:</p>
+        <JoinNetwork autoScan onJoined={(ssid, host) => (joinNotice = `Joining “${ssid}”. Reconnect this phone to “${ssid}”, then open http://${host}.local`)} />
+      {/if}
+    </section>
+  {/if}
   <section class="card now">
     <p class="headline">{headline}</p>
     {#if song}
@@ -131,6 +145,15 @@
 
   <div class="row chips">
     <span class="chip">🕓 {fmtTime(st.time, tz)} <span class="muted">{tz}</span></span>
+    {#if st.wifi}
+      {#if st.wifi.mode === 'client'}
+        <span class="chip">📶 {st.wifi.ssid}</span>
+      {:else if st.wifi.mode === 'hotspot'}
+        <span class="chip warn">📡 Hotspot {st.wifi.ssid}</span>
+      {:else}
+        <span class="chip warn">📶 Not connected</span>
+      {/if}
+    {/if}
   </div>
 {/if}
 
@@ -142,4 +165,5 @@
   .resume { width: 100%; }
   .vol { display: block; margin-top: 12px; }
   .chips { margin-top: 4px; }
+  .setup { border-color: var(--accent); }
 </style>

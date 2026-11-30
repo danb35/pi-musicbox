@@ -1,4 +1,5 @@
 <script>
+  import { ask } from '../lib/ask.svelte.js'
   import { live } from '../lib/live.svelte.js'
   import { api, enc } from '../lib/api.js'
   import { go } from '../lib/router.svelte.js'
@@ -75,7 +76,7 @@
   }
 
   async function remove() {
-    if (!confirm(`Delete the playlist “${editing.orig}”? The songs stay in your music.`)) return
+    if (!(await ask(`Delete the playlist “${editing.orig}”? The songs stay in your music.`, { ok: 'Delete', danger: true }))) return
     error = ''
     try {
       await api.del('/playlists/' + enc(editing.orig))

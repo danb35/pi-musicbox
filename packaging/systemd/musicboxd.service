@@ -9,8 +9,10 @@ User=musicbox
 # Group musicbox owns the API socket; Caddy is added to it.
 Group=musicbox
 # audio: MPD's music directory; gpio: /dev/gpiochip* for the amp switch;
-# i2c: battery monitor and RTC (Phase 4).
-SupplementaryGroups=audio gpio i2c
+# i2c: battery monitor and RTC (Phase 4); netdev: Avahi's SetHostName.
+# NetworkManager and hostname changes are allowed by polkit
+# (/etc/polkit-1/rules.d/50-musicbox.rules).
+SupplementaryGroups=audio gpio i2c netdev
 # /run/musicbox/api.sock, reached by Caddy.
 RuntimeDirectory=musicbox
 RuntimeDirectoryMode=0750

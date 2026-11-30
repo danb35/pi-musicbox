@@ -1,0 +1,15 @@
+// musicboxd (user musicbox) manages Wi-Fi, the setup hotspot and the
+// device name without root (DESIGN.md §5.3).
+polkit.addRule(function (action, subject) {
+	if (subject.user !== "musicbox") {
+		return polkit.Result.NOT_HANDLED;
+	}
+	if (action.id.indexOf("org.freedesktop.NetworkManager.") === 0) {
+		return polkit.Result.YES;
+	}
+	if (action.id === "org.freedesktop.hostname1.set-hostname" ||
+	    action.id === "org.freedesktop.hostname1.set-static-hostname") {
+		return polkit.Result.YES;
+	}
+	return polkit.Result.NOT_HANDLED;
+});
