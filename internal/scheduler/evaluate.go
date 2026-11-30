@@ -1,0 +1,140 @@
+package scheduler
+
+import (
+	"time"
+)
+
+// Input is everything Evaluate needs to decide what should be playing.
+type Input struct {
+	Now        time.Time
+	Schedules  []Schedule
+	Location   Location
+	QuietHours *QuietHours
+	Override   *Override
+
+	// Finished reports windows that ended early and must not restart:
+	// the playlist ran out, or the reconciler stopped it for another reason.
+	// May be nil.
+	Finished func(Window) bool
+}
+
+// Reason says why State has the value it has.
+type Reason string
+
+const (
+	ReasonIdle       Reason = "idle"        // no window is active
+	ReasonSchedule   Reason = "schedule"    // a schedule window is active
+	ReasonManual     Reason = "manual"      // a manual override is in force
+	ReasonQuietHours Reason = "quiet_hours" // a window is active but suppressed
+)
+
+// State is the desired playback state at Input.Now.
+type State struct {
+	Playing bool
+	Reason  Reason
+	// Window is the schedule window in control (ReasonSchedule) or being
+	// suppressed (ReasonQuietHours). Nil otherwise.
+	Window *Window
+	// Next is the earliest instant after Now at which the desired state may
+	// change. Zero if nothing is known within the evaluated horizon; the
+	// caller re-evaluates periodically anyway (§6.2).
+	Next     time.Time
+	Warnings []Warning
+}
+
+// Override is a manual Play or Stop (§6.4). It holds until Until, which is
+// normally the next scheduled transition; zero means until cleared.
+type Override struct {
+	Playing bool
+	Until   time.Time
+}
+
+func (o *Override) active(now time.Time) bool {
+	return o != nil && (o.Until.IsZero() || now.Before(o.Until))
+}
+
+// NewOverride returns a manual override that lasts until the next
+// scheduled transition after in.Now, ignoring any existing override.
+func NewOverride(playing bool, in Input) Override {
+	in.Override = nil
+	return Override{Playing: playing, Until: Evaluate(in).Next}
+}
+
+// Evaluate computes the desired state at in.Now (§6.2 steps 1–2).
+//
+// Windows are resolved for yesterday, today and tomorrow so windows that
+// cross midnight are seen. When windows overlap, the one that started
+// latest wins (ties: lowest schedule ID). Quiet hours suppress scheduled
+// playback but not a manual Play.
+func Evaluate(in Input) State {
+	tz := in.Location.TZ
+	now := in.Now.In(tz)
+	today := DateOf(now)
+
+	var all []Window
+	var st State
+	for i := -1; i <= 1; i++ {
+		ws, warns := windowsOn(in.Schedules, in.Location, today.AddDays(i))
+		all = append(all, ws...)
+		st.Warnings = append(st.Warnings, warns...)
+	}
+
+	// Next transition: any window edge or quiet-hours edge after now.
+	next := func(t time.Time) {
+		if t.After(now) && (st.Next.IsZero() || t.Before(st.Next)) {
+			st.Next = t
+		}
+	}
+	for _, w := range all {
+		next(w.Start)
+		next(w.Stop)
+	}
+	if q := in.QuietHours; q != nil && q.From != q.To {
+		for i := 0; i <= 1; i++ {
+			next(today.AddDays(i).At(q.From, tz))
+			next(today.AddDays(i).At(q.To, tz))
+		}
+	}
+
+	if in.Override.active(now) {
+		st.Playing = in.Override.Playing
+		st.Reason = ReasonManual
+		st.Next = in.Override.Until
+		return st
+	}
+
+	var win *Window
+	for i := range all {
+		w := &all[i]
+		if !w.Contains(now) || (in.Finished != nil && in.Finished(*w)) {
+			continue
+		}
+		if win == nil || w.Start.After(win.Start) ||
+			(w.Start.Equal(win.Start) && w.ScheduleID < win.ScheduleID) {
+			win = w
+		}
+	}
+
+	switch {
+	case win == nil:
+		st.Reason = ReasonIdle
+	case in.QuietHours != nil && in.QuietHours.contains(now):
+		st.Reason = ReasonQuietHours
+		st.Window = win
+	default:
+		st.Playing = true
+		st.Reason = ReasonSchedule
+		st.Window = win
+	}
+	return st
+}
+
+// ScheduleByID returns the schedule with the given ID, or nil.
+func ScheduleByID(schedules []Schedule, id int64) *Schedule {
+	for i := range schedules {
+		if schedules[i].ID == id {
+			return &schedules[i]
+		}
+	}
+	return nil
+}
