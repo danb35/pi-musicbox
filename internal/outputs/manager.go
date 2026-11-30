@@ -37,6 +37,8 @@ type Manager struct {
 	OnChange    func()
 	Log         *slog.Logger
 
+	refreshMu sync.Mutex // one Refresh at a time (#25)
+
 	mu      sync.Mutex
 	outs    []Output
 	def     string
@@ -45,7 +47,12 @@ type Manager struct {
 
 // Refresh re-detects outputs, rewrites MPD's output file if the set
 // changed, and restarts MPD when it's idle.
+//
+// Calls are serialized: the background loop and the API (after pairing)
+// both refresh, and two concurrent refreshes would each restart MPD.
 func (m *Manager) Refresh(ctx context.Context) error {
+	m.refreshMu.Lock()
+	defer m.refreshMu.Unlock()
 	raw, err := m.ReadCards()
 	if err != nil && !os.IsNotExist(err) {
 		return err

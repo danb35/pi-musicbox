@@ -8,7 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/bluetooth"
 )
@@ -149,5 +152,24 @@ func TestResolve(t *testing.T) {
 	m2.Refresh(ctx)
 	if id, _ := m2.Resolve(ctx, "dac", ""); id != "" {
 		t.Errorf("no outputs: %q", id)
+	}
+}
+
+func TestConcurrentRefreshRestartsOnce(t *testing.T) {
+	m, _, _ := newManager(t, zeroCards, nil)
+	var restarts atomic.Int32
+	m.RestartMPD = func(context.Context) error {
+		restarts.Add(1)
+		time.Sleep(20 * time.Millisecond) // a restart takes a while
+		return nil
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() { defer wg.Done(); m.Refresh(context.Background()) }()
+	}
+	wg.Wait()
+	if n := restarts.Load(); n != 1 {
+		t.Errorf("MPD restarted %d times for one change", n)
 	}
 }
