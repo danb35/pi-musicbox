@@ -93,6 +93,28 @@ at negligible cost.
 wiring (fuses, LVD, shunt, buck, amp) and the Pi's signal wiring. The tables
 below are the authoritative pin list.
 
+![GPIO header connections](docs/gpio-header.svg)
+
+[`docs/gpio-header.svg`](docs/gpio-header.svg) is the build sheet for the
+header. It shows every one of the 40 pins, as seen with the microSD end up,
+and what connects to it, plus a card per module listing module pin → header
+pin. Regenerate it with `python3 docs/gpio-header.py docs/gpio-header.svg`
+after changing a pin.
+
+**Power and ground pins per module** (as in `wiring.svg`; the GPIO table
+below sets only the signal pins):
+
+| Module | Power | Ground |
+|---|---|---|
+| Buck converter (5 V in) | 5V [2] (or [4]) | GND [39] |
+| PCM5102A DAC | 3V3 [1] (5 V if the module has a regulator) | GND [6] |
+| DS3231, INA226, DS18B20 (shared; splice near the header or use the DS3231's pass-through) | 3V3 [17] | GND [9] |
+| Button and status LED (shared) | — | GND [14] |
+
+Spare: 5V [4], GND [20], [25], [30], [34]. The amp's control lines share
+ground through the non-isolated buck converter and the DAC's audio ground,
+so they don't need a separate header ground.
+
 **GPIO allocation** (physical pin in brackets):
 
 | Function | GPIO | Notes |

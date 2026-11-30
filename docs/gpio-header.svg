@@ -1,0 +1,411 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1260" width="1200" height="1260" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">
+  <style>
+    .h     { font-size: 17px; font-weight: 700; fill: #111; }
+    .title { font-size: 14px; font-weight: 600; fill: #111; }
+    .sub   { font-size: 11px; fill: #444; }
+    .lbl   { font-size: 11px; fill: #222; }
+    .name  { font-size: 11px; font-weight: 600; fill: #111; }
+    .muted { font-size: 11px; fill: #8a8f98; }
+    .num   { font-size: 9.5px; font-weight: 700; text-anchor: middle; }
+    .card  { fill: #f6f7f9; stroke: #333; stroke-width: 1.2; }
+    .hdr   { fill: #1d1f24; }
+  </style>
+  <rect x="0" y="0" width="1200" height="1260" fill="#ffffff"/>
+  <text x="24" y="34" class="h">pi-musicbox: GPIO header connections</text>
+  <text x="24" y="54" class="sub">Raspberry Pi Zero 2 W, 40-pin header, seen from the component side with the microSD end at the top (pin 1 top-left, square pad).</text>
+  <text x="24" y="70" class="sub">Left of the header: odd pins (inner row). Right: even pins (board edge). Power-side wiring (fuses, LVD, shunt, amp supply) is in wiring.svg.</text>
+  <rect x="301" y="100" width="61" height="549" rx="5" class="hdr"/>
+  <text x="331.5" y="92" class="sub" text-anchor="middle">microSD end</text>
+  <rect x="307.5" y="107.5" width="21.0" height="21.0" rx="2" fill="#c62828" stroke="#c62828" stroke-width="1.5"/>
+  <text x="318" y="121.4" class="num" fill="#ffffff">1</text>
+  <path d="M307.5 118 H292" stroke="#c62828" stroke-width="1.5"/>
+  <rect x="24" y="108.0" width="268" height="20" rx="10" fill="#ffffff" stroke="#c62828" stroke-width="1.6"/>
+  <rect x="278" y="108.0" width="14" height="20" rx="0" fill="#c62828"/>
+  <text x="272" y="122" text-anchor="end"><tspan class="name">3V3</tspan><tspan class="lbl" dx="8">DAC VIN</tspan></text>
+  <circle cx="345" cy="118" r="10.5" fill="#ef6c00" stroke="#ef6c00" stroke-width="1.5"/>
+  <text x="345" y="121.4" class="num" fill="#ffffff">2</text>
+  <path d="M355.5 118 H371" stroke="#ef6c00" stroke-width="1.5"/>
+  <rect x="371" y="108.0" width="268" height="20" rx="10" fill="#ffffff" stroke="#ef6c00" stroke-width="1.6"/>
+  <rect x="371" y="108.0" width="14" height="20" rx="0" fill="#ef6c00"/>
+  <text x="391" y="122"><tspan class="name">5V</tspan><tspan class="lbl" dx="8">← buck converter OUT+</tspan></text>
+  <circle cx="318" cy="145" r="10.5" fill="#2e7d32" stroke="#2e7d32" stroke-width="1.5"/>
+  <text x="318" y="148.4" class="num" fill="#ffffff">3</text>
+  <path d="M307.5 145 H292" stroke="#2e7d32" stroke-width="1.5"/>
+  <rect x="24" y="135.0" width="268" height="20" rx="10" fill="#ffffff" stroke="#2e7d32" stroke-width="1.6"/>
+  <rect x="278" y="135.0" width="14" height="20" rx="0" fill="#2e7d32"/>
+  <text x="272" y="149" text-anchor="end"><tspan class="name">GPIO2 · SDA</tspan><tspan class="lbl" dx="8">DS3231 + INA226 SDA</tspan></text>
+  <circle cx="345" cy="145" r="10.5" fill="#ffffff" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="345" y="148.4" class="num" fill="#6b7079">4</text>
+  <path d="M355.5 145 H371" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="379" y="149" class="muted" text-anchor="start">5V  · spare</text>
+  <circle cx="318" cy="172" r="10.5" fill="#2e7d32" stroke="#2e7d32" stroke-width="1.5"/>
+  <text x="318" y="175.4" class="num" fill="#ffffff">5</text>
+  <path d="M307.5 172 H292" stroke="#2e7d32" stroke-width="1.5"/>
+  <rect x="24" y="162.0" width="268" height="20" rx="10" fill="#ffffff" stroke="#2e7d32" stroke-width="1.6"/>
+  <rect x="278" y="162.0" width="14" height="20" rx="0" fill="#2e7d32"/>
+  <text x="272" y="176" text-anchor="end"><tspan class="name">GPIO3 · SCL</tspan><tspan class="lbl" dx="8">DS3231 + INA226 SCL</tspan></text>
+  <circle cx="345" cy="172" r="10.5" fill="#111111" stroke="#111111" stroke-width="1.5"/>
+  <text x="345" y="175.4" class="num" fill="#ffffff">6</text>
+  <path d="M355.5 172 H371" stroke="#111111" stroke-width="1.5"/>
+  <rect x="371" y="162.0" width="268" height="20" rx="10" fill="#ffffff" stroke="#111111" stroke-width="1.6"/>
+  <rect x="371" y="162.0" width="14" height="20" rx="0" fill="#111111"/>
+  <text x="391" y="176"><tspan class="name">GND</tspan><tspan class="lbl" dx="8">DAC GND</tspan></text>
+  <circle cx="318" cy="199" r="10.5" fill="#1565c0" stroke="#1565c0" stroke-width="1.5"/>
+  <text x="318" y="202.4" class="num" fill="#ffffff">7</text>
+  <path d="M307.5 199 H292" stroke="#1565c0" stroke-width="1.5"/>
+  <rect x="24" y="189.0" width="268" height="20" rx="10" fill="#ffffff" stroke="#1565c0" stroke-width="1.6"/>
+  <rect x="278" y="189.0" width="14" height="20" rx="0" fill="#1565c0"/>
+  <text x="272" y="203" text-anchor="end"><tspan class="name">GPIO4 · 1-Wire</tspan><tspan class="lbl" dx="8">DS18B20 DQ (4.7 kΩ pull-up)</tspan></text>
+  <circle cx="345" cy="199" r="10.5" fill="#8a8f98" stroke="#8a8f98" stroke-width="1.5"/>
+  <text x="345" y="202.4" class="num" fill="#ffffff">8</text>
+  <path d="M355.5 199 H371" stroke="#8a8f98" stroke-width="1.5"/>
+  <rect x="371" y="189.0" width="268" height="20" rx="10" fill="#f3f4f6" stroke="#8a8f98" stroke-width="1" stroke-dasharray="3 2"/>
+  <text x="391" y="203"><tspan class="name">GPIO14 · TXD</tspan><tspan class="lbl" dx="8">debug console (keep free)</tspan></text>
+  <circle cx="318" cy="226" r="10.5" fill="#111111" stroke="#111111" stroke-width="1.5"/>
+  <text x="318" y="229.4" class="num" fill="#ffffff">9</text>
+  <path d="M307.5 226 H292" stroke="#111111" stroke-width="1.5"/>
+  <rect x="24" y="216.0" width="268" height="20" rx="10" fill="#ffffff" stroke="#111111" stroke-width="1.6"/>
+  <rect x="278" y="216.0" width="14" height="20" rx="0" fill="#111111"/>
+  <text x="272" y="230" text-anchor="end"><tspan class="name">GND</tspan><tspan class="lbl" dx="8">DS3231, INA226, DS18B20 GND</tspan></text>
+  <circle cx="345" cy="226" r="10.5" fill="#8a8f98" stroke="#8a8f98" stroke-width="1.5"/>
+  <text x="345" y="229.4" class="num" fill="#ffffff">10</text>
+  <path d="M355.5 226 H371" stroke="#8a8f98" stroke-width="1.5"/>
+  <rect x="371" y="216.0" width="268" height="20" rx="10" fill="#f3f4f6" stroke="#8a8f98" stroke-width="1" stroke-dasharray="3 2"/>
+  <text x="391" y="230"><tspan class="name">GPIO15 · RXD</tspan><tspan class="lbl" dx="8">debug console (keep free)</tspan></text>
+  <circle cx="318" cy="253" r="10.5" fill="#1565c0" stroke="#1565c0" stroke-width="1.5"/>
+  <text x="318" y="256.4" class="num" fill="#ffffff">11</text>
+  <path d="M307.5 253 H292" stroke="#1565c0" stroke-width="1.5"/>
+  <rect x="24" y="243.0" width="268" height="20" rx="10" fill="#ffffff" stroke="#1565c0" stroke-width="1.6"/>
+  <rect x="278" y="243.0" width="14" height="20" rx="0" fill="#1565c0"/>
+  <text x="272" y="257" text-anchor="end"><tspan class="name">GPIO17</tspan><tspan class="lbl" dx="8">1 kΩ → amp SDZ</tspan></text>
+  <circle cx="345" cy="253" r="10.5" fill="#6a1b9a" stroke="#6a1b9a" stroke-width="1.5"/>
+  <text x="345" y="256.4" class="num" fill="#ffffff">12</text>
+  <path d="M355.5 253 H371" stroke="#6a1b9a" stroke-width="1.5"/>
+  <rect x="371" y="243.0" width="268" height="20" rx="10" fill="#ffffff" stroke="#6a1b9a" stroke-width="1.6"/>
+  <rect x="371" y="243.0" width="14" height="20" rx="0" fill="#6a1b9a"/>
+  <text x="391" y="257"><tspan class="name">GPIO18 · BCK</tspan><tspan class="lbl" dx="8">DAC BCK</tspan></text>
+  <circle cx="318" cy="280" r="10.5" fill="#1565c0" stroke="#1565c0" stroke-width="1.5"/>
+  <text x="318" y="283.4" class="num" fill="#ffffff">13</text>
+  <path d="M307.5 280 H292" stroke="#1565c0" stroke-width="1.5"/>
+  <rect x="24" y="270.0" width="268" height="20" rx="10" fill="#ffffff" stroke="#1565c0" stroke-width="1.6"/>
+  <rect x="278" y="270.0" width="14" height="20" rx="0" fill="#1565c0"/>
+  <text x="272" y="284" text-anchor="end"><tspan class="name">GPIO27</tspan><tspan class="lbl" dx="8">button (other side → pin 14)</tspan></text>
+  <circle cx="345" cy="280" r="10.5" fill="#111111" stroke="#111111" stroke-width="1.5"/>
+  <text x="345" y="283.4" class="num" fill="#ffffff">14</text>
+  <path d="M355.5 280 H371" stroke="#111111" stroke-width="1.5"/>
+  <rect x="371" y="270.0" width="268" height="20" rx="10" fill="#ffffff" stroke="#111111" stroke-width="1.6"/>
+  <rect x="371" y="270.0" width="14" height="20" rx="0" fill="#111111"/>
+  <text x="391" y="284"><tspan class="name">GND</tspan><tspan class="lbl" dx="8">button + LED cathode</tspan></text>
+  <circle cx="318" cy="307" r="10.5" fill="#1565c0" stroke="#1565c0" stroke-width="1.5"/>
+  <text x="318" y="310.4" class="num" fill="#ffffff">15</text>
+  <path d="M307.5 307 H292" stroke="#1565c0" stroke-width="1.5"/>
+  <rect x="24" y="297.0" width="268" height="20" rx="10" fill="#ffffff" stroke="#1565c0" stroke-width="1.6"/>
+  <rect x="278" y="297.0" width="14" height="20" rx="0" fill="#1565c0"/>
+  <text x="272" y="311" text-anchor="end"><tspan class="name">GPIO22</tspan><tspan class="lbl" dx="8">330 Ω → status LED</tspan></text>
+  <circle cx="345" cy="307" r="10.5" fill="#1565c0" stroke="#1565c0" stroke-width="1.5"/>
+  <text x="345" y="310.4" class="num" fill="#ffffff">16</text>
+  <path d="M355.5 307 H371" stroke="#1565c0" stroke-width="1.5"/>
+  <rect x="371" y="297.0" width="268" height="20" rx="10" fill="#ffffff" stroke="#1565c0" stroke-width="1.6"/>
+  <rect x="371" y="297.0" width="14" height="20" rx="0" fill="#1565c0"/>
+  <text x="391" y="311"><tspan class="name">GPIO23</tspan><tspan class="lbl" dx="8">← amp FAULTZ (optional)</tspan></text>
+  <circle cx="318" cy="334" r="10.5" fill="#c62828" stroke="#c62828" stroke-width="1.5"/>
+  <text x="318" y="337.4" class="num" fill="#ffffff">17</text>
+  <path d="M307.5 334 H292" stroke="#c62828" stroke-width="1.5"/>
+  <rect x="24" y="324.0" width="268" height="20" rx="10" fill="#ffffff" stroke="#c62828" stroke-width="1.6"/>
+  <rect x="278" y="324.0" width="14" height="20" rx="0" fill="#c62828"/>
+  <text x="272" y="338" text-anchor="end"><tspan class="name">3V3</tspan><tspan class="lbl" dx="8">DS3231, INA226, DS18B20 VDD</tspan></text>
+  <circle cx="345" cy="334" r="10.5" fill="#ffffff" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="345" y="337.4" class="num" fill="#6b7079">18</text>
+  <path d="M355.5 334 H371" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="379" y="338" class="muted" text-anchor="start">GPIO24  · free</text>
+  <circle cx="318" cy="361" r="10.5" fill="#ffffff" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="318" y="364.4" class="num" fill="#6b7079">19</text>
+  <path d="M307.5 361 H292" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="284" y="365" class="muted" text-anchor="end">GPIO10  · free</text>
+  <circle cx="345" cy="361" r="10.5" fill="#ffffff" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="345" y="364.4" class="num" fill="#6b7079">20</text>
+  <path d="M355.5 361 H371" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="379" y="365" class="muted" text-anchor="start">GND  · spare</text>
+  <circle cx="318" cy="388" r="10.5" fill="#ffffff" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="318" y="391.4" class="num" fill="#6b7079">21</text>
+  <path d="M307.5 388 H292" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="284" y="392" class="muted" text-anchor="end">GPIO9  · free</text>
+  <circle cx="345" cy="388" r="10.5" fill="#ffffff" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="345" y="391.4" class="num" fill="#6b7079">22</text>
+  <path d="M355.5 388 H371" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="379" y="392" class="muted" text-anchor="start">GPIO25  · free</text>
+  <circle cx="318" cy="415" r="10.5" fill="#ffffff" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="318" y="418.4" class="num" fill="#6b7079">23</text>
+  <path d="M307.5 415 H292" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="284" y="419" class="muted" text-anchor="end">GPIO11  · free</text>
+  <circle cx="345" cy="415" r="10.5" fill="#ffffff" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="345" y="418.4" class="num" fill="#6b7079">24</text>
+  <path d="M355.5 415 H371" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="379" y="419" class="muted" text-anchor="start">GPIO8  · free</text>
+  <circle cx="318" cy="442" r="10.5" fill="#ffffff" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="318" y="445.4" class="num" fill="#6b7079">25</text>
+  <path d="M307.5 442 H292" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="284" y="446" class="muted" text-anchor="end">GND  · spare</text>
+  <circle cx="345" cy="442" r="10.5" fill="#ffffff" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="345" y="445.4" class="num" fill="#6b7079">26</text>
+  <path d="M355.5 442 H371" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="379" y="446" class="muted" text-anchor="start">GPIO7  · free</text>
+  <circle cx="318" cy="469" r="10.5" fill="#8a8f98" stroke="#8a8f98" stroke-width="1.5"/>
+  <text x="318" y="472.4" class="num" fill="#ffffff">27</text>
+  <path d="M307.5 469 H292" stroke="#8a8f98" stroke-width="1.5"/>
+  <rect x="24" y="459.0" width="268" height="20" rx="10" fill="#f3f4f6" stroke="#8a8f98" stroke-width="1" stroke-dasharray="3 2"/>
+  <text x="272" y="473" text-anchor="end"><tspan class="name">ID_SD</tspan><tspan class="lbl" dx="8">HAT EEPROM (don't use)</tspan></text>
+  <circle cx="345" cy="469" r="10.5" fill="#8a8f98" stroke="#8a8f98" stroke-width="1.5"/>
+  <text x="345" y="472.4" class="num" fill="#ffffff">28</text>
+  <path d="M355.5 469 H371" stroke="#8a8f98" stroke-width="1.5"/>
+  <rect x="371" y="459.0" width="268" height="20" rx="10" fill="#f3f4f6" stroke="#8a8f98" stroke-width="1" stroke-dasharray="3 2"/>
+  <text x="391" y="473"><tspan class="name">ID_SC</tspan><tspan class="lbl" dx="8">HAT EEPROM (don't use)</tspan></text>
+  <circle cx="318" cy="496" r="10.5" fill="#ffffff" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="318" y="499.4" class="num" fill="#6b7079">29</text>
+  <path d="M307.5 496 H292" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="284" y="500" class="muted" text-anchor="end">GPIO5  · free</text>
+  <circle cx="345" cy="496" r="10.5" fill="#ffffff" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="345" y="499.4" class="num" fill="#6b7079">30</text>
+  <path d="M355.5 496 H371" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="379" y="500" class="muted" text-anchor="start">GND  · spare</text>
+  <circle cx="318" cy="523" r="10.5" fill="#ffffff" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="318" y="526.4" class="num" fill="#6b7079">31</text>
+  <path d="M307.5 523 H292" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="284" y="527" class="muted" text-anchor="end">GPIO6  · free</text>
+  <circle cx="345" cy="523" r="10.5" fill="#ffffff" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="345" y="526.4" class="num" fill="#6b7079">32</text>
+  <path d="M355.5 523 H371" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="379" y="527" class="muted" text-anchor="start">GPIO12  · free</text>
+  <circle cx="318" cy="550" r="10.5" fill="#ffffff" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="318" y="553.4" class="num" fill="#6b7079">33</text>
+  <path d="M307.5 550 H292" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="284" y="554" class="muted" text-anchor="end">GPIO13  · free</text>
+  <circle cx="345" cy="550" r="10.5" fill="#ffffff" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="345" y="553.4" class="num" fill="#6b7079">34</text>
+  <path d="M355.5 550 H371" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="379" y="554" class="muted" text-anchor="start">GND  · spare</text>
+  <circle cx="318" cy="577" r="10.5" fill="#6a1b9a" stroke="#6a1b9a" stroke-width="1.5"/>
+  <text x="318" y="580.4" class="num" fill="#ffffff">35</text>
+  <path d="M307.5 577 H292" stroke="#6a1b9a" stroke-width="1.5"/>
+  <rect x="24" y="567.0" width="268" height="20" rx="10" fill="#ffffff" stroke="#6a1b9a" stroke-width="1.6"/>
+  <rect x="278" y="567.0" width="14" height="20" rx="0" fill="#6a1b9a"/>
+  <text x="272" y="581" text-anchor="end"><tspan class="name">GPIO19 · LRCK</tspan><tspan class="lbl" dx="8">DAC LRCK</tspan></text>
+  <circle cx="345" cy="577" r="10.5" fill="#ffffff" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="345" y="580.4" class="num" fill="#6b7079">36</text>
+  <path d="M355.5 577 H371" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="379" y="581" class="muted" text-anchor="start">GPIO16  · free</text>
+  <circle cx="318" cy="604" r="10.5" fill="#ffffff" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="318" y="607.4" class="num" fill="#6b7079">37</text>
+  <path d="M307.5 604 H292" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="284" y="608" class="muted" text-anchor="end">GPIO26  · free</text>
+  <circle cx="345" cy="604" r="10.5" fill="#ffffff" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="345" y="607.4" class="num" fill="#6b7079">38</text>
+  <path d="M355.5 604 H371" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="379" y="608" class="muted" text-anchor="start">GPIO20  · free</text>
+  <circle cx="318" cy="631" r="10.5" fill="#111111" stroke="#111111" stroke-width="1.5"/>
+  <text x="318" y="634.4" class="num" fill="#ffffff">39</text>
+  <path d="M307.5 631 H292" stroke="#111111" stroke-width="1.5"/>
+  <rect x="24" y="621.0" width="268" height="20" rx="10" fill="#ffffff" stroke="#111111" stroke-width="1.6"/>
+  <rect x="278" y="621.0" width="14" height="20" rx="0" fill="#111111"/>
+  <text x="272" y="635" text-anchor="end"><tspan class="name">GND</tspan><tspan class="lbl" dx="8">← buck converter OUT−</tspan></text>
+  <circle cx="345" cy="631" r="10.5" fill="#6a1b9a" stroke="#6a1b9a" stroke-width="1.5"/>
+  <text x="345" y="634.4" class="num" fill="#ffffff">40</text>
+  <path d="M355.5 631 H371" stroke="#6a1b9a" stroke-width="1.5"/>
+  <rect x="371" y="621.0" width="268" height="20" rx="10" fill="#ffffff" stroke="#6a1b9a" stroke-width="1.6"/>
+  <rect x="371" y="621.0" width="14" height="20" rx="0" fill="#6a1b9a"/>
+  <text x="391" y="635"><tspan class="name">GPIO21 · DIN</tspan><tspan class="lbl" dx="8">DAC DIN</tspan></text>
+  <text x="24" y="683" class="title">Key</text>
+  <circle cx="32" cy="705" r="8" fill="#ef6c00"/>
+  <text x="46" y="709" class="lbl">5 V</text>
+  <circle cx="182" cy="705" r="8" fill="#c62828"/>
+  <text x="196" y="709" class="lbl">3.3 V</text>
+  <circle cx="332" cy="705" r="8" fill="#111111"/>
+  <text x="346" y="709" class="lbl">Ground</text>
+  <circle cx="482" cy="705" r="8" fill="#2e7d32"/>
+  <text x="496" y="709" class="lbl">I2C bus</text>
+  <circle cx="32" cy="729" r="8" fill="#6a1b9a"/>
+  <text x="46" y="733" class="lbl">I2S audio (DAC)</text>
+  <circle cx="182" cy="729" r="8" fill="#1565c0"/>
+  <text x="196" y="733" class="lbl">GPIO signal / 1-Wire</text>
+  <circle cx="332" cy="729" r="8" fill="#8a8f98"/>
+  <text x="346" y="733" class="lbl">Reserved</text>
+  <circle cx="482" cy="729" r="8" fill="#fff" stroke="#9aa0a6" stroke-width="1.5"/>
+  <text x="496" y="733" class="lbl">Free for later</text>
+  <text x="24" y="767" class="lbl">• Shared pins: the DS3231, INA226 and DS18B20 share 3V3 (pin 17) and GND (pin 9); the DS3231 and INA226</text>
+  <text x="24" y="783" class="lbl">   also share SDA and SCL (pins 3, 5). Splice once near the header, or use the DS3231's pass-through.</text>
+  <text x="24" y="799" class="lbl">• Button and LED share GND pin 14. Same assignments as wiring.svg.</text>
+  <text x="24" y="815" class="lbl">• The Pi's GPIOs are 3.3 V only. Nothing from the 12.8 V side may reach a GPIO: check the amp's SDZ and</text>
+  <text x="24" y="831" class="lbl">   FAULTZ pull-ups with a meter before connecting (DESIGN §9.2).</text>
+  <text x="24" y="847" class="lbl">• Pins come from /boot/firmware/config.txt (DESIGN §3.2): I2S 18/19/21 (hifiberry-dac), I2C 2/3,</text>
+  <text x="24" y="863" class="lbl">   1-Wire 4 (w1-gpio), amp 17 (op, dl), LED 22, FAULTZ 23 and button 27 (inputs, pull-up).</text>
+  <text x="24" y="879" class="lbl">• Free for later: GPIO 5, 6, 12, 13, 16, 20, 24, 25, 26 and the SPI pins 7–11;</text>
+  <text x="24" y="895" class="lbl">   spare 5V pin 4 and GND pins 20, 25, 30, 34.</text>
+  <text x="680" y="88" class="title">Connections by module</text>
+  <rect x="680" y="100" width="496" height="111" rx="6" class="card"/>
+  <text x="692" y="120" class="title">12 V → 5 V buck converter</text>
+  <text x="692" y="135" class="sub">powers the Pi (fuse F4 on its input, see wiring.svg)</text>
+  <text x="692" y="158" class="name">OUT+ (5 V)</text>
+  <path d="M790 154 H856" stroke="#ef6c00" stroke-width="2.5"/>
+  <circle cx="868" cy="154" r="10.5" fill="#ef6c00"/>
+  <text x="868" y="157.4" class="num" fill="#ffffff">2</text>
+  <text x="884" y="158" class="lbl">pin 2 · 5V</text>
+  <text x="1164" y="158" class="sub" text-anchor="end">or pin 4</text>
+  <text x="692" y="180" class="name">OUT− (GND)</text>
+  <path d="M790 176 H856" stroke="#111111" stroke-width="2.5"/>
+  <circle cx="868" cy="176" r="10.5" fill="#111111"/>
+  <text x="868" y="179.4" class="num" fill="#ffffff">39</text>
+  <text x="884" y="180" class="lbl">pin 39 · GND</text>
+  <text x="1164" y="180" class="sub" text-anchor="end">any GND pin</text>
+  <text x="692" y="200" class="sub">Use either the header or the PWR micro-USB, not both.</text>
+  <rect x="680" y="221" width="496" height="192" rx="6" class="card"/>
+  <text x="692" y="241" class="title">PCM5102A DAC</text>
+  <text x="692" y="256" class="sub">I2S, hifiberry-dac overlay</text>
+  <text x="692" y="279" class="name">VIN</text>
+  <path d="M790 275 H856" stroke="#c62828" stroke-width="2.5"/>
+  <circle cx="868" cy="275" r="10.5" fill="#c62828"/>
+  <text x="868" y="278.4" class="num" fill="#ffffff">1</text>
+  <text x="884" y="279" class="lbl">pin 1 · 3V3</text>
+  <text x="1164" y="279" class="sub" text-anchor="end">or 5 V if it has a regulator</text>
+  <text x="692" y="301" class="name">GND</text>
+  <path d="M790 297 H856" stroke="#111111" stroke-width="2.5"/>
+  <circle cx="868" cy="297" r="10.5" fill="#111111"/>
+  <text x="868" y="300.4" class="num" fill="#ffffff">6</text>
+  <text x="884" y="301" class="lbl">pin 6 · GND</text>
+  <text x="692" y="323" class="name">BCK</text>
+  <path d="M790 319 H856" stroke="#6a1b9a" stroke-width="2.5"/>
+  <circle cx="868" cy="319" r="10.5" fill="#6a1b9a"/>
+  <text x="868" y="322.4" class="num" fill="#ffffff">12</text>
+  <text x="884" y="323" class="lbl">pin 12 · GPIO18 · BCK</text>
+  <text x="692" y="345" class="name">LRCK / LCK</text>
+  <path d="M790 341 H856" stroke="#6a1b9a" stroke-width="2.5"/>
+  <circle cx="868" cy="341" r="10.5" fill="#6a1b9a"/>
+  <text x="868" y="344.4" class="num" fill="#ffffff">35</text>
+  <text x="884" y="345" class="lbl">pin 35 · GPIO19 · LRCK</text>
+  <text x="692" y="367" class="name">DIN</text>
+  <path d="M790 363 H856" stroke="#6a1b9a" stroke-width="2.5"/>
+  <circle cx="868" cy="363" r="10.5" fill="#6a1b9a"/>
+  <text x="868" y="366.4" class="num" fill="#ffffff">40</text>
+  <text x="884" y="367" class="lbl">pin 40 · GPIO21 · DIN</text>
+  <text x="692" y="387" class="sub">Module jumpers: SCK → GND (internal PLL); XSMT → 3V3 (else muted);</text>
+  <text x="692" y="402" class="sub">FMT, FLT, DEMP → GND. Line out (L, R, GND) → amp input.</text>
+  <rect x="680" y="423" width="496" height="170" rx="6" class="card"/>
+  <text x="692" y="443" class="title">DS3231 RTC</text>
+  <text x="692" y="458" class="sub">I2C 0x68</text>
+  <text x="692" y="481" class="name">VCC</text>
+  <path d="M790 477 H856" stroke="#c62828" stroke-width="2.5"/>
+  <circle cx="868" cy="477" r="10.5" fill="#c62828"/>
+  <text x="868" y="480.4" class="num" fill="#ffffff">17</text>
+  <text x="884" y="481" class="lbl">pin 17 · 3V3</text>
+  <text x="692" y="503" class="name">SDA</text>
+  <path d="M790 499 H856" stroke="#2e7d32" stroke-width="2.5"/>
+  <circle cx="868" cy="499" r="10.5" fill="#2e7d32"/>
+  <text x="868" y="502.4" class="num" fill="#ffffff">3</text>
+  <text x="884" y="503" class="lbl">pin 3 · GPIO2 · SDA</text>
+  <text x="692" y="525" class="name">SCL</text>
+  <path d="M790 521 H856" stroke="#2e7d32" stroke-width="2.5"/>
+  <circle cx="868" cy="521" r="10.5" fill="#2e7d32"/>
+  <text x="868" y="524.4" class="num" fill="#ffffff">5</text>
+  <text x="884" y="525" class="lbl">pin 5 · GPIO3 · SCL</text>
+  <text x="692" y="547" class="name">GND</text>
+  <path d="M790 543 H856" stroke="#111111" stroke-width="2.5"/>
+  <circle cx="868" cy="543" r="10.5" fill="#111111"/>
+  <text x="868" y="546.4" class="num" fill="#ffffff">9</text>
+  <text x="884" y="547" class="lbl">pin 9 · GND</text>
+  <text x="692" y="567" class="sub">Pass-through header on its far end → INA226 (or splice the four wires).</text>
+  <text x="692" y="582" class="sub">ZS-042 boards charge the coin cell: remove the diode with a CR2032.</text>
+  <rect x="680" y="603" width="496" height="170" rx="6" class="card"/>
+  <text x="692" y="623" class="title">INA226 battery monitor</text>
+  <text x="692" y="638" class="sub">I2C 0x40 (A0, A1 open)</text>
+  <text x="692" y="661" class="name">VCC</text>
+  <path d="M790 657 H856" stroke="#c62828" stroke-width="2.5"/>
+  <circle cx="868" cy="657" r="10.5" fill="#c62828"/>
+  <text x="868" y="660.4" class="num" fill="#ffffff">17</text>
+  <text x="884" y="661" class="lbl">pin 17 · 3V3</text>
+  <text x="1164" y="661" class="sub" text-anchor="end">via DS3231</text>
+  <text x="692" y="683" class="name">SDA</text>
+  <path d="M790 679 H856" stroke="#2e7d32" stroke-width="2.5"/>
+  <circle cx="868" cy="679" r="10.5" fill="#2e7d32"/>
+  <text x="868" y="682.4" class="num" fill="#ffffff">3</text>
+  <text x="884" y="683" class="lbl">pin 3 · GPIO2 · SDA</text>
+  <text x="1164" y="683" class="sub" text-anchor="end">via DS3231</text>
+  <text x="692" y="705" class="name">SCL</text>
+  <path d="M790 701 H856" stroke="#2e7d32" stroke-width="2.5"/>
+  <circle cx="868" cy="701" r="10.5" fill="#2e7d32"/>
+  <text x="868" y="704.4" class="num" fill="#ffffff">5</text>
+  <text x="884" y="705" class="lbl">pin 5 · GPIO3 · SCL</text>
+  <text x="1164" y="705" class="sub" text-anchor="end">via DS3231</text>
+  <text x="692" y="727" class="name">GND</text>
+  <path d="M790 723 H856" stroke="#111111" stroke-width="2.5"/>
+  <circle cx="868" cy="723" r="10.5" fill="#111111"/>
+  <text x="868" y="726.4" class="num" fill="#ffffff">9</text>
+  <text x="884" y="727" class="lbl">pin 9 · GND</text>
+  <text x="1164" y="727" class="sub" text-anchor="end">via DS3231</text>
+  <text x="692" y="747" class="sub">Shunt pads in the battery + lead: battery side IN+, load side IN−</text>
+  <text x="692" y="762" class="sub">(power wiring: wiring.svg).</text>
+  <rect x="680" y="783" width="496" height="133" rx="6" class="card"/>
+  <text x="692" y="803" class="title">DS18B20 temperature probe</text>
+  <text x="692" y="818" class="sub">1-Wire, taped to the battery</text>
+  <text x="692" y="841" class="name">VDD (red)</text>
+  <path d="M790 837 H856" stroke="#c62828" stroke-width="2.5"/>
+  <circle cx="868" cy="837" r="10.5" fill="#c62828"/>
+  <text x="868" y="840.4" class="num" fill="#ffffff">17</text>
+  <text x="884" y="841" class="lbl">pin 17 · 3V3</text>
+  <text x="1164" y="841" class="sub" text-anchor="end">shared with DS3231</text>
+  <text x="692" y="863" class="name">DQ (yellow)</text>
+  <path d="M790 859 H856" stroke="#1565c0" stroke-width="2.5"/>
+  <circle cx="868" cy="859" r="10.5" fill="#1565c0"/>
+  <text x="868" y="862.4" class="num" fill="#ffffff">7</text>
+  <text x="884" y="863" class="lbl">pin 7 · GPIO4 · 1-Wire</text>
+  <text x="692" y="885" class="name">GND (black)</text>
+  <path d="M790 881 H856" stroke="#111111" stroke-width="2.5"/>
+  <circle cx="868" cy="881" r="10.5" fill="#111111"/>
+  <text x="868" y="884.4" class="num" fill="#ffffff">9</text>
+  <text x="884" y="885" class="lbl">pin 9 · GND</text>
+  <text x="1164" y="885" class="sub" text-anchor="end">shared with DS3231</text>
+  <text x="692" y="905" class="sub">4.7 kΩ resistor between DQ and VDD. Wire colours vary; check the probe.</text>
+  <rect x="680" y="926" width="496" height="156" rx="6" class="card"/>
+  <text x="692" y="946" class="title">TPA3116D2 amplifier (control)</text>
+  <text x="692" y="961" class="sub">after the SDZ rework (DESIGN §9.2)</text>
+  <text x="692" y="984" class="name">SDZ</text>
+  <path d="M790 980 H856" stroke="#1565c0" stroke-width="2.5"/>
+  <circle cx="868" cy="980" r="10.5" fill="#1565c0"/>
+  <text x="868" y="983.4" class="num" fill="#ffffff">11</text>
+  <text x="884" y="984" class="lbl">pin 11 · GPIO17</text>
+  <text x="1164" y="984" class="sub" text-anchor="end">through 1 kΩ</text>
+  <text x="692" y="1006" class="name">FAULTZ</text>
+  <path d="M790 1002 H856" stroke="#1565c0" stroke-width="2.5"/>
+  <circle cx="868" cy="1002" r="10.5" fill="#1565c0"/>
+  <text x="868" y="1005.4" class="num" fill="#ffffff">16</text>
+  <text x="884" y="1006" class="lbl">pin 16 · GPIO23</text>
+  <text x="1164" y="1006" class="sub" text-anchor="end">optional</text>
+  <text x="692" y="1026" class="sub">Rework first: remove the board's SDZ pull-up to 12 V and fit 100 kΩ</text>
+  <text x="692" y="1041" class="sub">SDZ → GND, so the amp stays off unless the Pi drives SDZ high.</text>
+  <text x="692" y="1056" class="sub">Use FAULTZ only if its pull-up is removed (the Pi's own pull-up is used).</text>
+  <text x="692" y="1071" class="sub">Ground is shared through the buck converter and the DAC audio ground.</text>
+  <rect x="680" y="1092" width="496" height="134" rx="6" class="card"/>
+  <text x="692" y="1112" class="title">Button and status LED (optional)</text>
+  <text x="692" y="1127" class="sub">panel controls (DESIGN §7.7)</text>
+  <text x="692" y="1150" class="name">Button</text>
+  <path d="M790 1146 H856" stroke="#1565c0" stroke-width="2.5"/>
+  <circle cx="868" cy="1146" r="10.5" fill="#1565c0"/>
+  <text x="868" y="1149.4" class="num" fill="#ffffff">13</text>
+  <text x="884" y="1150" class="lbl">pin 13 · GPIO27</text>
+  <text x="692" y="1172" class="name">Button</text>
+  <path d="M790 1168 H856" stroke="#111111" stroke-width="2.5"/>
+  <circle cx="868" cy="1168" r="10.5" fill="#111111"/>
+  <text x="868" y="1171.4" class="num" fill="#ffffff">14</text>
+  <text x="884" y="1172" class="lbl">pin 14 · GND</text>
+  <text x="1164" y="1172" class="sub" text-anchor="end">shared with LED</text>
+  <text x="692" y="1194" class="name">LED anode</text>
+  <path d="M790 1190 H856" stroke="#1565c0" stroke-width="2.5"/>
+  <circle cx="868" cy="1190" r="10.5" fill="#1565c0"/>
+  <text x="868" y="1193.4" class="num" fill="#ffffff">15</text>
+  <text x="884" y="1194" class="lbl">pin 15 · GPIO22</text>
+  <text x="1164" y="1194" class="sub" text-anchor="end">through 330 Ω</text>
+  <text x="692" y="1216" class="name">LED cathode</text>
+  <path d="M790 1212 H856" stroke="#111111" stroke-width="2.5"/>
+  <circle cx="868" cy="1212" r="10.5" fill="#111111"/>
+  <text x="868" y="1215.4" class="num" fill="#ffffff">14</text>
+  <text x="884" y="1216" class="lbl">pin 14 · GND</text>
+  <text x="1164" y="1216" class="sub" text-anchor="end">shared with button</text>
+</svg>
