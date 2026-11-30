@@ -28,8 +28,8 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
-# Database, and (Phase 2) uploads.
-ReadWritePaths=/data/musicbox /data/music
+# Database, uploads, and the MPD outputs it generates.
+ReadWritePaths=/data/musicbox /data/music /data/musicbox-mpd
 
 [Install]
 WantedBy=multi-user.target

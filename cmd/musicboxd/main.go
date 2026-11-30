@@ -9,21 +9,25 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
-	"os/exec"
 	"os"
+	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
 	_ "time/tzdata" // fallback if the system has no zoneinfo
 
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/api"
+	"forgejo.familybrown.org/dan/pi-musicbox/internal/bluetooth"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/mpd"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/netwatch"
+	"forgejo.familybrown.org/dan/pi-musicbox/internal/outputs"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/power"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/scheduler"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/store"
@@ -42,6 +46,8 @@ func main() {
 	listen := flag.String("listen", "unix:/run/musicbox/api.sock", `API address: "unix:/path" or host:port`)
 	musicDir := flag.String("music-dir", "/data/music", "MPD's music directory (uploads go here)")
 	webDir := flag.String("web", "", "also serve the web UI from this directory (development; Caddy does it on the device)")
+	outDir := flag.String("outputs-dir", "/data/musicbox-mpd", "directory MPD includes outputs.conf from (and reads the test sound)")
+	useBT := flag.Bool("bluetooth", true, "manage Bluetooth speakers")
 	wifiIface := flag.String("wifi", "wlan0", `Wi-Fi interface to manage (hotspot fallback, §8); "" to leave Wi-Fi alone`)
 	flag.Parse()
 
@@ -162,6 +168,64 @@ func main() {
 	}
 	srv.Power = psvc
 	go psvc.Run(ctx)
+
+	// Audio outputs (§12).
+	if err := os.WriteFile(filepath.Join(*outDir, "test-sound.wav"), outputs.TestSound(), 0o640); err != nil {
+		log.Warn("writing test sound", "err", err)
+	}
+	var bt *bluetooth.Client
+	if *useBT {
+		if bt, err = bluetooth.New(); err != nil {
+			log.Info("no Bluetooth", "err", err)
+			bt = nil
+		} else {
+			defer bt.Close()
+			// Bluetooth stays off unless a speaker is paired (§9.6).
+			if sp, err := bt.Speakers(ctx); err == nil && len(sp) > 0 {
+				if err := bt.Enable(ctx); err != nil {
+					log.Warn("turning Bluetooth on", "err", err)
+				}
+			}
+		}
+	}
+	omgr := &outputs.Manager{
+		Path:      filepath.Join(*outDir, "outputs.conf"),
+		ReadCards: func() (string, error) { b, err := os.ReadFile("/proc/asound/cards"); return string(b), err },
+		RestartMPD: func(ctx context.Context) error {
+			return exec.CommandContext(ctx, "systemctl", "restart", "mpd.service").Run()
+		},
+		Busy: func(ctx context.Context) bool { p, err := client.Playing(ctx); return err != nil || p },
+		LoadDefault: func(ctx context.Context) string {
+			var id string
+			db.GetJSON(ctx, "default_output", &id)
+			return id
+		},
+		SaveDefault: func(ctx context.Context, id string) error { return db.SetJSON(ctx, "default_output", id) },
+		OnChange:    srv.Notify,
+		Log:         log,
+	}
+	if bt != nil {
+		omgr.BT = bt
+		srv.BT = bt
+	}
+	r.ResolveOutput = omgr.Resolve
+	srv.Outputs = omgr
+	srv.TestSoundURI = "file://" + filepath.Join(*outDir, "test-sound.wav")
+	readDAC := func() string {
+		b, _ := os.ReadFile("/boot/firmware/config.txt")
+		return outputs.CurrentOverlay(string(b))
+	}
+	srv.DAC = &api.DAC{Current: readDAC, Booted: readDAC(),
+		Set: func(ctx context.Context, overlay string) error {
+			// Root helper unit, allowed for musicbox by polkit.
+			out, err := exec.CommandContext(ctx, "systemctl", "start", "musicbox-dac@"+overlay+".service").CombinedOutput()
+			if err != nil {
+				return fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
+			}
+			return nil
+		}}
+	srv.Reboot = func() error { return exec.Command("systemctl", "reboot").Run() }
+	go omgr.Run(ctx)
 
 	var h http.Handler = srv.Handler()
 	if *webDir != "" {

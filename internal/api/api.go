@@ -67,6 +67,15 @@ type Server struct {
 	// AmpOn reports the amp switch state; nil if there's no switch.
 	AmpOn func() bool
 
+	// Outputs, BT and DAC manage where sound goes (§12); nil disables.
+	Outputs      Outputs
+	BT           Bluetooth
+	DAC          *DAC
+	TestSoundURI string       // what MPD plays for "Play test sound"
+	Reboot       func() error // nil disables POST /api/system/reboot
+
+	bt btState
+
 	broker broker
 }
 
@@ -113,6 +122,17 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /api/power/settings", s.powerSettings)
 	m.HandleFunc("PUT /api/power/settings", s.updatePowerSettings)
 	m.HandleFunc("GET /api/power/history", s.powerHistory)
+
+	m.HandleFunc("GET /api/outputs", s.outputsList)
+	m.HandleFunc("PUT /api/outputs/default", s.setDefaultOutput)
+	m.HandleFunc("POST /api/outputs/test", s.testOutput)
+	m.HandleFunc("PUT /api/outputs/dac", s.setDAC)
+	m.HandleFunc("POST /api/system/reboot", s.reboot)
+	m.HandleFunc("GET /api/bluetooth", s.btList)
+	m.HandleFunc("POST /api/bluetooth/scan", s.btScan)
+	m.HandleFunc("POST /api/bluetooth/{mac}/pair", s.btPair)
+	m.HandleFunc("POST /api/bluetooth/{mac}/connect", s.btConnect)
+	m.HandleFunc("DELETE /api/bluetooth/{mac}", s.btRemove)
 
 	m.HandleFunc("GET /api/wifi", s.wifi)
 	m.HandleFunc("GET /api/wifi/scan", s.wifiScan)
@@ -224,6 +244,9 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request) {
 		req.Volume = *b.Volume
 	} else if st, err := s.Music.Status(r.Context()); err == nil && st.Volume > 0 {
 		req.Volume = st.Volume
+	}
+	if s.Outputs != nil {
+		req.Output = s.Outputs.Default()
 	}
 	if req.Volume < 0 || req.Volume > 100 {
 		s.fail(w, r, bad("volume %d out of range 0–100", req.Volume))

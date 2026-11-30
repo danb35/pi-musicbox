@@ -314,9 +314,17 @@ Timezones come from the system tzdata (`time.LoadLocation`); embed
 - Privileged actions via **polkit rules** for the `musicbox` user:
   NetworkManager, BlueZ, `org.freedesktop.hostname1`,
   `org.freedesktop.timedate1`, `org.freedesktop.login1` (reboot).
-- One small root helper (`musicbox-helper`, via a sudoers rule restricted to
-  that binary) for edits to `/boot/firmware/config.txt` (DAC overlay changes)
-  and writing `mpd.conf` + restarting MPD.
+- One small root helper, `musicbox-helper`, edits the DAC overlay in
+  `/boot/firmware/config.txt`. *As built (Phase 5):* not through sudo, which
+  the unit's `NoNewPrivileges=yes` rules out. Instead `musicboxd` starts
+  the oneshot unit `musicbox-dac@<overlay>.service`; polkit allows the
+  `musicbox` user to start only units matching that name. The helper
+  accepts only whitelisted overlays and changes only the DAC line in the
+  installer's marked block.
+- MPD's outputs need no root: `/etc/mpd.conf` includes
+  `/data/musicbox-mpd/outputs.conf` (owned by `musicbox`, readable by group
+  `audio`). `musicboxd` writes that file and restarts MPD; polkit allows
+  only `restart` of `mpd.service`.
 
 ### 5.4 API sketch
 
@@ -343,9 +351,12 @@ DELETE /api/wifi/known/{name}       forget a saved network
 PUT    /api/wifi/hotspot {ssid, psk}
 POST   /api/wifi/hotspot/start      start the hotspot now
 PUT    /api/system/hostname {hostname}
-GET    /api/outputs                 PUT /api/outputs/active
-POST   /api/outputs/test
-GET    /api/bluetooth/scan          POST /api/bluetooth/{mac}/pair  DELETE …
+GET    /api/outputs                 outputs, default, DAC overlay state
+PUT    /api/outputs/default {id}    output for manual Play
+POST   /api/outputs/test {id}       test chime (409 while music plays)
+PUT    /api/outputs/dac {overlay}   via the root helper; reboot to apply
+GET    /api/bluetooth               POST /api/bluetooth/scan (15 s, 202)
+POST   /api/bluetooth/{mac}/pair    POST /api/bluetooth/{mac}/connect   DELETE /api/bluetooth/{mac}
 GET    /api/power                   battery SoC/voltage/current, charging, amp state, policy level
 PUT    /api/power/settings          thresholds, amp GPIO, monitor type
 GET    /api/system                  PUT /api/system {hostname, timezone, location}
@@ -918,7 +929,11 @@ charging", "hot" above 50 °C) on the Battery page and Home.
   manageability.
 - Hotspot mode keeps the radio busier than client mode; after 30 min in
   hotspot mode with no clients, idle-retry known networks as in §8.2.
-- Bluetooth off unless a BT output is configured.
+- Bluetooth off unless a BT output is configured. *As built:* Pi OS
+  soft-blocks the radio by default. `musicboxd` unblocks it (rfkill, group
+  `netdev` via a udev rule) when you look for, pair or connect a speaker,
+  or at startup if one is paired. It blocks it again when the last
+  speaker is forgotten.
 
 ## 10. Outdoor / holiday-display considerations
 
@@ -981,6 +996,33 @@ charging", "hot" above 50 °C) on the Battery page and Home.
   - Bluetooth via BlueALSA: scan/pair/trust/connect from the UI; trusted
     devices reconnect at boot. Caveat: Wi-Fi and BT share one radio on the
     Zero 2 W — BT audio may stutter during heavy Wi-Fi traffic (uploads).
+
+**Implemented (Phase 5, `internal/outputs`, `internal/bluetooth`).**
+- **Detection:** outputs come from `/proc/asound/cards` every 10 s
+  (USB hot-plug), plus paired Bluetooth speakers. Each is classified as
+  `dac` (the first I2S card), `usb:<card>`, `hdmi`, `headphones` or
+  `bt:<MAC>`. The ID is also MPD's output name.
+- **MPD restarts:** MPD only reads outputs at start, so when the set changes
+  `musicboxd` rewrites `outputs.conf` and restarts MPD, but **only when
+  nothing is playing** (the UI says "new speakers become available when
+  the music stops"). Connecting and disconnecting a paired speaker doesn't
+  change the file.
+- **Choosing an output for a show:** a show (or manual Play) picks its
+  output via the schedule's `output`, then `fallback_output`, then the
+  default output, then the DAC. A paired speaker that's off gets one
+  15 s connection attempt first. MPD then enables that output and
+  disables the rest.
+- **Amp:** it switches on only for the DAC, its only input. A Bluetooth,
+  USB or HDMI show leaves it off.
+- **Test sound:** a three-note chime generated in Go (no binary in the
+  repo), written to `/data/musicbox-mpd/test-sound.wav` and played as a
+  manual Play (`file://`).
+- **Pairing:** Bluetooth pairing uses an agent that accepts without input:
+  speakers have no keypad, and only someone using the UI can start a
+  pairing. Scanning looks for classic-Bluetooth (A2DP) devices, which
+  appear only in pairing mode.
+- **DAC choice:** `install-pi.sh` keeps the chosen DAC overlay
+  (`/etc/musicbox/dac`) when re-run.
 
 ---
 
@@ -1054,6 +1096,7 @@ DESIGN.md
 | 2026-11-30 | Phase 2 UI: Svelte 5 SPA with hash routing, built in Docker; Caddy 2.6 (Debian 13) serves it and proxies `/api` to the unix socket. City search for location deferred: lat/lon + time zone picker for now |
 | 2026-11-30 | Phase 3: Wi-Fi via `nmcli` (not raw D-Bus): NM's own stable client, easy to parse and test. Polkit rule grants the `musicbox` user NetworkManager and hostname1. Hotspot password is a **fixed default `musicbox`**, changeable (resolves §16) |
 | 2026-11-30 | Phase 4: own INA226 driver over i2c-dev (no periph dependency); monitor `auto` by default; voltage floor latches until 13.2 V resting; Conserve applies to shows starting after it begins. Untested against real hardware until the INA226 and DS18B20 are wired |
+| 2026-11-30 | Phase 5: MPD outputs via an included file written by `musicboxd` (no root); DAC overlay via a polkit-started root oneshot unit instead of sudo (incompatible with `NoNewPrivileges`); Bluetooth radio off until used; amp only for the DAC output |
 | 2026-11-29 | Battery is ABKpower 12 V 20 Ah (~205 Wh usable, 20 A BMS, no data port, no low-temp charge cutoff listed); no freezing expected, so no cold-charge hardware; INA226 shunt (see 11-30 entry); re-anchor voltage defaults to 14.0 V until the controller's values are known |
 
 ## 16. Open questions

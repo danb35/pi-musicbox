@@ -10,6 +10,7 @@
 
   let form = $state(null)
   let playlists = $state([])
+  let outputs = $state([])
   let error = $state('')
   let saving = $state(false)
   let preview = $state(null)
@@ -25,6 +26,7 @@
 
   $effect(() => {
     error = ''
+    api.get('/outputs').then((o) => (outputs = o.outputs)).catch(() => {})
     api.get('/playlists').then((p) => {
       playlists = p
       if (arg === 'new') form = blankForm(p[0]?.name ?? '')
@@ -161,6 +163,23 @@
         <span class="muted">No playlists yet. <a href="#/playlists/new">Make one</a>.</span>
       {/if}
     </div>
+    {#if outputs.length > 1}
+      <div class="sentence">
+        <span class="lead">On</span>
+        <select bind:value={form.output} aria-label="Speaker">
+          <option value="">the default speaker</option>
+          {#each outputs as o}<option value={o.id}>{o.name}</option>{/each}
+        </select>
+      </div>
+      {#if form.output && form.output !== 'dac'}
+        <div class="sentence">
+          <span>If it's not available, play on</span>
+          <select bind:value={form.fallback} aria-label="Fallback speaker">
+            {#each outputs.filter((o) => o.id !== form.output) as o}<option value={o.id}>{o.name}</option>{/each}
+          </select>
+        </div>
+      {/if}
+    {/if}
     <div class="row">
       <label class="check"><input type="checkbox" bind:checked={form.shuffle} /> Shuffle</label>
       <label class="check"><input type="checkbox" bind:checked={form.repeat} /> Repeat</label>

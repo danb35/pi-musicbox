@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -100,7 +101,7 @@ func TestReconcileShowLifecycle(t *testing.T) {
 	next := h.at(day, 17, 0)
 	h.wantCalls(1, 0)
 	want := PlayRequest{Playlist: "Holiday Mix", Shuffle: true, Repeat: true, Volume: 80, FadeIn: 30 * time.Second}
-	if h.p.plays[0] != want {
+	if !reflect.DeepEqual(h.p.plays[0], want) {
 		t.Errorf("play %+v, want %+v", h.p.plays[0], want)
 	}
 	if !next.Equal(h.now.Add(MaxSleep)) {
@@ -344,4 +345,19 @@ func TestReconcileConserveAffectsOnlyLaterShows(t *testing.T) {
 	}
 	h.at(day.AddDays(1), 19, 0)
 	h.wantCalls(2, 2)
+}
+
+func TestReconcileResolvesScheduleOutput(t *testing.T) {
+	s := show()
+	s.Output, s.FallbackOutput = "bt:AA:BB:CC:DD:EE:FF", "dac"
+	h := newHarness(t, s)
+	var asked []string
+	h.r.ResolveOutput = func(_ context.Context, want, fallback string) (string, string) {
+		asked = append(asked, want+"|"+fallback)
+		return "dac", "speaker off"
+	}
+	h.at(day, 17, 0)
+	if len(asked) != 1 || asked[0] != "bt:AA:BB:CC:DD:EE:FF|dac" || h.p.plays[0].Output != "dac" {
+		t.Errorf("asked %v, played on %q", asked, h.p.plays[0].Output)
+	}
 }

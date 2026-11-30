@@ -113,6 +113,7 @@ func (s *Server) runSchedule(w http.ResponseWriter, r *http.Request) {
 	s.Control.Play(scheduler.PlayRequest{
 		Playlist: sc.Playlist, Shuffle: sc.Shuffle, Repeat: sc.Repeat,
 		Volume: sc.Volume, FadeIn: time.Duration(sc.FadeIn),
+		Output: sc.Output, Fallback: sc.FallbackOutput,
 	})
 	s.Notify()
 	w.WriteHeader(http.StatusNoContent)
