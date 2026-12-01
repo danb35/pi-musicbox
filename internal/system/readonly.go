@@ -40,11 +40,34 @@ func ReadOnlyNext() bool {
 
 func cmdlineOverlay(cmdline string) bool {
 	for _, f := range strings.Fields(cmdline) {
-		if f == "overlayroot=tmpfs" {
+		if f == "overlayroot=tmpfs" || strings.HasPrefix(f, "overlayroot=tmpfs:") {
 			return true
 		}
 	}
 	return false
+}
+
+// OverlayOption is the overlayroot setting musicbox uses: root only.
+// overlayroot's default also overlays every other filesystem below /, which
+// would make /data a tmpfs overlay too and lose everything written to it at
+// the next reboot (issue #35).
+const OverlayOption = "overlayroot=tmpfs:recurse=0"
+
+// SetOverlayOption rewrites cmdline's overlayroot option: with rootOnly,
+// raspi-config's plain overlayroot=tmpfs becomes OverlayOption; without, it
+// goes back to the plain form raspi-config knows how to remove.
+func SetOverlayOption(cmdline string, rootOnly bool) string {
+	want := "overlayroot=tmpfs"
+	if rootOnly {
+		want = OverlayOption
+	}
+	f := strings.Fields(cmdline)
+	for i, o := range f {
+		if o == "overlayroot=tmpfs" || strings.HasPrefix(o, "overlayroot=tmpfs:") {
+			f[i] = want
+		}
+	}
+	return strings.Join(f, " ") + "\n"
 }
 
 // DataSeparate reports whether /data is its own mount. Read-only mode is

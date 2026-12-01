@@ -18,3 +18,24 @@ func TestReadOnlyDetection(t *testing.T) {
 		t.Error("/data mount detection")
 	}
 }
+
+func TestOverlayOption(t *testing.T) {
+	plain := "overlayroot=tmpfs console=serial0,115200 root=PARTUUID=1-02 rootwait\n"
+	on := SetOverlayOption(plain, true)
+	if on != "overlayroot=tmpfs:recurse=0 console=serial0,115200 root=PARTUUID=1-02 rootwait\n" {
+		t.Errorf("root only: %q", on)
+	}
+	if !cmdlineOverlay(on) {
+		t.Error("root-only option not detected")
+	}
+	if SetOverlayOption(on, true) != on {
+		t.Error("not idempotent")
+	}
+	if SetOverlayOption(on, false) != plain {
+		t.Errorf("back to plain: %q", SetOverlayOption(on, false))
+	}
+	none := "console=serial0,115200 rootwait\n"
+	if SetOverlayOption(none, true) != none {
+		t.Error("added an option that wasn't there")
+	}
+}
