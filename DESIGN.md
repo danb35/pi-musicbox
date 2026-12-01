@@ -930,8 +930,13 @@ SQLite on `/data`, a few hundred KB.
   - A gap over 2 min (daemon not running) isn't integrated.
   - The float re-anchor needs |current| < 2% of capacity, not just a low
     charge current, so a resting battery isn't counted as full.
-- **Temperature:** the DS18B20 is read only from family-28 devices. A bare
-  1-Wire bus lists phantom `00-…` devices.
+- **Temperature:** the DS18B20 is read only from family-28 devices.
+- **Bare 1-Wire bus:** without the probe and its 4.7 kΩ resistor, GPIO4
+  floats (the `w1-gpio` overlay sets no pull). The kernel's bus search then
+  keeps finding phantom `00-…` devices and used ~8 % of a core on the test
+  Pi (issue #43). `musicboxd.service` sets the internal pull-up
+  (`ExecStartPre=+pinctrl set 4 pu`), so an empty bus stays idle. It's
+  harmless with the probe fitted.
 ### 9.4 Low-battery policy
 
 Thresholds on estimated SoC, with the voltage floor from §9.3 as a backstop;

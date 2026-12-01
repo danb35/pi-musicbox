@@ -16,6 +16,12 @@ SupplementaryGroups=audio gpio i2c netdev
 # needs this one capability; nothing else is granted.
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+# 1-Wire (GPIO4, dtoverlay=w1-gpio) has no pull-up from the overlay. Without
+# a DS18B20 and its 4.7 kΩ resistor the line floats, and the kernel's bus
+# search finds phantom devices endlessly, using ~8 % of a core (issue #43).
+# The internal pull-up keeps an empty bus idle; it's harmless with the
+# probe fitted. "+" runs it as root.
+ExecStartPre=+/usr/bin/pinctrl set 4 pu
 ExecStart=/usr/bin/musicboxd
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=always
