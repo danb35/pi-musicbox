@@ -547,8 +547,13 @@ Global settings that affect all schedules:
 
 ### 7.4 Playlists
 
-- Create / rename / delete; add songs via checkboxes; drag to reorder
-  (desktop), with ↑/↓ buttons for touch screens.
+- Create / rename / delete; add songs via checkboxes; drag to reorder by a
+  ⠿ handle. The handle uses pointer events, so it works on phones as well
+  as with a mouse; rows slide aside, the page scrolls near the screen
+  edge, and the arrow keys move a focused handle.
+- **Upload straight into a playlist:** drop audio files on the playlist
+  (or use "Upload into this playlist" on a phone). Each file is uploaded to
+  the library with progress and appended to the playlist; Save keeps it.
 - Stored as MPD stored playlists (m3u in `/data/playlists`) — portable and
   inspectable.
 
