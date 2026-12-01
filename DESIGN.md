@@ -78,7 +78,7 @@ at negligible cost.
 | LiFePO4 battery (internal BMS) | **ABKpower 12 V 20 Ah** (12.8 V, 256 Wh): 20 A BMS, 75 A peak, M5 terminals, IP65, 7.17 × 3.03 × 6.69 in, 5 lb. No Bluetooth or data port (§9.3). No low-temperature charge protection listed (§9.5) |
 | Solar panel + charge controller | MPPT with LiFePO4 profile |
 | 12 V → 5 V buck converter | ≥3 A, low quiescent current, for the Pi |
-| Amp power switch | The TPA3116D2's `SDZ` shutdown pin, driven directly from a GPIO after a small rework; P-MOSFET high-side switch as a fallback (§9.2) |
+| Amp power switch | P-MOSFET high-side switch on the amp's 12 V supply, turned on through an NPN by a GPIO (§9.2). The board in hand doesn't break out `SDZ` |
 | Battery monitor | **INA226** module with an onboard **R002 (2 mΩ)** metal-strip shunt (±41 A range), ring-lug pads + screw terminals, on I2C. Goes in the battery **+** lead, after F1 (§3.1, §9.3) |
 | DS18B20 waterproof probe | Battery temperature on 1-Wire (GPIO4), taped to the battery (§9.5) |
 | Fuses (blade or ANL holders) | F1 15 A at battery +, F2 per controller, F3 5 A amp, F4 3 A buck |
@@ -121,10 +121,10 @@ so they don't need a separate header ground.
 |---|---|---|
 | I2C SDA / SCL | 2 [3] / 3 [5] | DS3231 (0x68) + INA226 (0x40) |
 | 1-Wire | 4 [7] | DS18B20; 4.7 kΩ pull-up to 3V3 |
-| Amp `SDZ` | 17 [11] | High = amp on; 100 kΩ pull-down on the amp side |
+| Amp power switch | 17 [11] | High = amp on; through 4.7 kΩ to the NPN's base, 100 kΩ base → GND |
 | I2S BCK / LRCK / DIN | 18 [12] / 19 [35] / 21 [40] | PCM5102A |
 | Status LED | 22 [15] | Through 330 Ω to GND |
-| Amp `FAULTZ` (optional) | 23 [16] | Open-drain from amp; internal pull-up |
+| Amp `FAULTZ` (optional) | 23 [16] | Open-drain from amp; internal pull-up. Not broken out on the board in hand: leave unconnected |
 | Button | 27 [13] | To GND; internal pull-up |
 | 3V3 | [1], [17] | DAC, RTC, INA226, DS18B20 |
 | 5 V in | [2] or PWR micro-USB | From the buck converter |
@@ -160,10 +160,25 @@ amp share that ground.
 Fuse each branch from the battery + side as in the diagram, and size wire to
 its fuse.
 
-**Amp switch:** GPIO17 (pin 11, configurable) → 1 kΩ → TPA3116D2 `SDZ`,
-with the board's `SDZ` pull-up removed and a 100 kΩ pull-down added (§9.2).
-Must default to *off* when the GPIO is floating (pull-down), so the amp stays
-off while the Pi boots or if it crashes.
+**Amp switch:** a P-MOSFET high-side switch in the amp's + supply, after
+F3 (§9.2):
+
+| Part | Connection |
+|---|---|
+| P-MOSFET (e.g. IRF4905, TO-220, 55 V) | Source → F3 (battery +); drain → amp VCC |
+| 10 kΩ | MOSFET gate → source (holds it off) |
+| NPN (2N2222 / 2N3904) | Collector → 1 kΩ → MOSFET gate; emitter → GND |
+| 4.7 kΩ | GPIO17 (pin 11, configurable) → NPN base |
+| 100 kΩ | NPN base → GND |
+| Optional 1 µF | MOSFET gate → source: slower turn-on, less inrush into the amp's capacitors |
+
+GPIO17 high turns the NPN on, which pulls the gate to 0 V (V<sub>GS</sub>
+≈ −12.8 V, within the ±20 V rating) and powers the amp. With the GPIO
+floating or low, or the Pi unpowered, the 10 kΩ holds the MOSFET off, so the
+amp stays off while the Pi boots, if it crashes, and after the battery
+policy shuts it down. Switch the + side, not the ground: the amp's input
+ground is shared with the DAC's, so a switched ground would leave the amp
+grounded through the audio cable.
 
 **INA226 module:** header VCC→3.3 V, GND→GND, SDA/SCL shared with the
 DS3231 (DS3231 0x68, INA226 0x40 with the A0/A1 pads open).
@@ -200,7 +215,7 @@ dtparam=audio=off
 dtoverlay=hifiberry-dac
 dtparam=i2c_arm=on
 dtoverlay=i2c-rtc,ds3231
-gpio=17=op,dl            # amp SDZ: output, driven low (off) from firmware boot
+gpio=17=op,dl            # amp power switch: output, driven low (off) from firmware boot
 gpio=22=op,dl            # status LED off until musicboxd starts
 gpio=23,27=ip,pu         # amp FAULTZ and button: inputs with pull-ups
 dtoverlay=w1-gpio        # 1-Wire on GPIO4 (default) for the DS18B20
@@ -804,42 +819,39 @@ would take ~9 days. Practical consequences:
 
 #### This amp
 
-The chosen board is **TPA3116D2**-based and accepts 4.5–26 V, so it runs
-straight off the battery.
+The board in hand is a common **TPA3116D2** 2 × 50 W board with a volume
+knob, a 3.5 mm jack and screw terminals (`IN-R / GND / IN-L` on the input
+side; `R+ R− VCC GND L+ L−` on the output side). It accepts 4.5–26 V, so it
+runs straight off the battery.
 
-- **Shutdown pin (`SDZ`, active low):** high = run, low = shutdown with
-  near-zero current. Its logic-high threshold is ~2 V, so a 3.3 V GPIO can
-  drive it. Boards usually tie it high to the supply through a resistor,
-  sometimes with a pad or header.
-  - **Rework:** remove (or cut the trace to) the board's `SDZ` pull-up, fit a
-    ~100 kΩ pull-down from `SDZ` to GND, and drive `SDZ` from the amp GPIO
-    through a ~1 kΩ series resistor. Share GND between Pi and amp.
-  - Result: GPIO high = amp on. The pull-down holds the amp **off whenever
-    the Pi isn't actively driving it**: booting, crashed, shut down by the
-    battery policy, or unpowered. That's the property that matters on
-    battery, since the amp is fed directly from it.
-  - Never connect a Pi GPIO to `SDZ` while the board's pull-up to 12 V is
-    still in place.
-  - If the board can't be reworked, use the P-MOSFET high-side switch
-    instead, with its gate pulled up to the battery (off by default) and an
-    NPN driven by the GPIO to turn it on. That also defaults off when the
-    Pi is unpowered.
-  - The chip also has a `MUTE` pin; if the board breaks it out, holding the
-    output muted for a moment after `SDZ` goes high further reduces turn-on
-    pops. Not required: the software fade-in already starts from silence.
-  - `FAULTZ` (open-drain, low on over-current/over-temperature) could be read
-    on a spare GPIO to report amp faults in the UI. Optional.
-- **Idle draw:** the TPA3116D2 idles around a few hundred mW at 12 V,
-  with shutdown current in the microamps. Many boards add an always-on power
-  LED, and Bluetooth boards add a BT module too; check whether the board has
-  one and remove the LED if possible.
+- **No `SDZ`/`FAULTZ` access:** the chip's shutdown (`SDZ`, pin 1) and fault
+  (`FAULTZ`, pin 2) pins aren't broken out, and the chip is under a heatsink
+  bonded to its top pad, so the originally planned `SDZ` rework isn't
+  practical (decided 2026-12-01).
+- **Switch the supply instead** with the P-MOSFET high-side switch in §3.1:
+  the gate is pulled up to the battery (off by default), and an NPN driven by
+  GPIO17 turns it on. Same polarity as `SDZ` would have had (GPIO high = amp
+  on), so `internal/power` needs no change.
+  - **Off draw is zero,** not just the chip's shutdown current: the board's
+    always-on power LED goes dark with the rest.
+  - **Turn-on pop:** the 1.5 s lead and the software fade-in (above) start
+    playback from silence after the amp has settled. Turn-off comes 30 s
+    after the music ends, so at most a small click.
+  - **Inrush:** the board's input capacitors charge when the switch closes.
+    F3 (5 A) is sized for that. A 1 µF gate–source capacitor slows the
+    turn-on if it ever trips.
+- **`FAULTZ`:** not available. GPIO23 stays unconnected; its internal pull-up
+  reads "no fault", so the amp-fault warning simply never shows.
+- **Volume knob:** set it near the top and control volume in the app. Back it
+  off only if 100 % in the app distorts.
 - **Power at 12.8 V:** roughly 2 × 15–20 W into 4 Ω at the clipping point,
   much less at normal listening levels. Average draw is set by volume,
   which matters more than the amp's rating.
-To check on the board: where `SDZ`'s pull-up resistor is (trace it from chip
-pin 1), whether `MUTE`/`FAULTZ` are broken out, and whether it has a
-Bluetooth module or always-on LED. A Bluetooth module adds idle draw and its
-own connection chimes, and isn't needed here.
+- **If a board with an enable pin is used instead** (`SDZ`, `EN` or
+  `MUTE` on a header): drive that pin from GPIO17 through ~1 kΩ, with a
+  ~100 kΩ pull-down and the board's own pull-up to the supply removed, and
+  leave the amp powered. Never connect a GPIO to a pin that's still pulled
+  up to 12 V.
 
 ### 9.3 Battery monitoring
 
@@ -1229,6 +1241,7 @@ DESIGN.md
 | 2026-12-01 | Read-only root switch only with a separate /data partition (prebuilt image); system changes refused while read-only rather than silently lost |
 | 2026-12-01 | Phase 7 packaging: a .deb replaces install-pi.sh; own MPD/Caddy configs in /etc/musicbox via unit drop-ins instead of overwriting the mpd and caddy packages' conffiles; one-line installer fetches from the public GitHub mirror |
 | 2026-12-01 | SD image with pi-gen in Docker; `/data` as partition 3 made on first boot (root capped at 4–6 GiB) rather than at build time, so the download stays small and the card's size is known; Wi-Fi on by default for the hotspot |
+| 2026-12-01 | The amp board in hand doesn't break out `SDZ` (chip under a bonded heatsink) → switch its 12 V supply with a P-MOSFET high-side switch driven through an NPN from GPIO17 instead; same GPIO polarity, no software change, zero off draw |
 | 2026-11-29 | Battery is ABKpower 12 V 20 Ah (~205 Wh usable, 20 A BMS, no data port, no low-temp charge cutoff listed); no freezing expected, so no cold-charge hardware; INA226 shunt (see 11-30 entry); re-anchor voltage defaults to 14.0 V until the controller's values are known |
 
 ## 16. Open questions
@@ -1238,9 +1251,6 @@ DESIGN.md
   `internal/scheduler` tests — add the deployment site once known).
 - Charge controller (on order): model, and its absorption/float voltages.
   Set the SoC re-anchor voltage from these when it arrives (§9.3).
-- Amplifier (TPA3116D2): can the `SDZ` pull-up be reworked, are
-  `MUTE`/`FAULTZ` accessible, does it have Bluetooth or an always-on LED
-  (§9.2)?
 - Recovery after low-battery shutdown: LVD module or power-management HAT
   (§9.4)?
 - Battery and panel sizing once real draw is measured (§9.1).

@@ -43,7 +43,7 @@ func main() {
 	mpdAddr := flag.String("mpd", mpd.DefaultSocket, "MPD socket path or host:port")
 	debug := flag.Bool("debug", false, "debug logging")
 	ampChip := flag.String("amp-chip", "gpiochip0", "GPIO chip for the amp switch")
-	ampLine := flag.Int("amp-gpio", 17, "GPIO line driving the amp's SDZ (high = on); -1 for no amp switch")
+	ampLine := flag.Int("amp-gpio", 17, "GPIO line driving the amp switch (high = on); -1 for no amp switch")
 	ampLead := flag.Duration("amp-lead", power.DefaultLead, "amp on this long before playback starts")
 	ampHold := flag.Duration("amp-hold", power.DefaultHold, "amp stays on this long after playback stops")
 	buttonLine := flag.Int("button-gpio", 27, "GPIO line of the play/stop button (to GND); -1 for none")

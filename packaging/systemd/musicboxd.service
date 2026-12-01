@@ -20,7 +20,7 @@ ExecStart=/usr/bin/musicboxd
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=always
 RestartSec=5
-# Belt and braces: whatever happened to musicboxd, drive the amp's SDZ
+# Belt and braces: whatever happened to musicboxd, drive the amp switch
 # (GPIO17, matching -amp-gpio) low. "+" runs it as root.
 ExecStopPost=+/usr/bin/pinctrl set 17 op dl
 
