@@ -1115,7 +1115,7 @@ packaging/
   caddy/Caddyfile
   mpd/mpd.conf.tmpl
   nm/                   hotspot profile template, captive.conf
-image/                  rpi-image-gen / pi-gen config for a prebuilt image
+image/                  pi-gen config, stage and build script for the SD-card image
 DESIGN.md
 ```
 
@@ -1157,6 +1157,23 @@ DESIGN.md
      reinstalling, removing (data kept), installing again, and the
      installer via a local `file://` URL. The GitHub lookup awaits a
      published release.
+   - **SD-card image:** `image/build.sh` builds `pi-musicbox-<version>.img.xz`
+     with pi-gen (its `arm64` branch, pinned) in Docker: Pi OS Lite (stages
+     0–2) plus a `stage-musicbox` that installs the `.deb`. Hostname
+     `musicbox`; no login user or SSH is baked in. Raspberry Pi Imager's OS
+     customisation (user, SSH, Wi-Fi, country) still applies through
+     cloud-init.
+   - **`/data` partition:** the image drops the initramfs `resize`, so root
+     doesn't grow to fill the card. Instead, on first boot
+     `musicbox-data-partition.service` (before MPD and musicboxd) grows root
+     to 4 GiB (6 GiB on 16 GB cards and up) and gives the rest of the card
+     to `/data` as partition 3 (ext4, label `musicdata`, `nofail`). It
+     copies the package's `/data` skeleton onto the new partition. Cards
+     too small for 1 GiB of `/data` keep it on root.
+   - **Wi-Fi without a country:** pi-gen leaves Wi-Fi off when no country is
+     set, but the setup hotspot needs it, so the image turns it on. The
+     hotspot is 2.4 GHz, which the kernel's world regulatory domain allows;
+     a country set in Imager applies on top.
 
 ---
 
@@ -1188,6 +1205,7 @@ DESIGN.md
 | 2026-12-01 | Optional PIN: bcrypt + hashed long-lived session cookies, device-wide backoff; reset by creating a file on the boot partition (path unit → root helper → marker) |
 | 2026-12-01 | Read-only root switch only with a separate /data partition (prebuilt image); system changes refused while read-only rather than silently lost |
 | 2026-12-01 | Phase 7 packaging: a .deb replaces install-pi.sh; own MPD/Caddy configs in /etc/musicbox via unit drop-ins instead of overwriting the mpd and caddy packages' conffiles; one-line installer fetches from the public GitHub mirror |
+| 2026-12-01 | SD image with pi-gen in Docker; `/data` as partition 3 made on first boot (root capped at 4–6 GiB) rather than at build time, so the download stays small and the card's size is known; Wi-Fi on by default for the hotspot |
 | 2026-11-29 | Battery is ABKpower 12 V 20 Ah (~205 Wh usable, 20 A BMS, no data port, no low-temp charge cutoff listed); no freezing expected, so no cold-charge hardware; INA226 shunt (see 11-30 entry); re-anchor voltage defaults to 14.0 V until the controller's values are known |
 
 ## 16. Open questions
