@@ -3,7 +3,7 @@ Version: @VERSION@
 Architecture: arm64
 Maintainer: pi-musicbox <https://github.com/danb35/pi-musicbox>
 Installed-Size: @SIZE@
-Depends: mpd, mpc, caddy, avahi-daemon, avahi-utils, libnss-myhostname, network-manager, polkitd, bluez, bluez-alsa-utils, libasound2-plugin-bluez, iw, util-linux-extra, i2c-tools
+Depends: mpd, mpc, avahi-daemon, avahi-utils, libnss-myhostname, network-manager, polkitd, bluez, bluez-alsa-utils, libasound2-plugin-bluez, iw, util-linux-extra, i2c-tools
 Recommends: raspi-config
 Conflicts: fake-hwclock
 Section: sound

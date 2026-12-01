@@ -20,7 +20,6 @@ for u in musicboxd.service musicbox-rtc.service musicbox-rtc-save.service musicb
 done
 f 0644 "$src/systemd/mpd.service.d/musicbox.conf" usr/lib/systemd/system/mpd.service.d/musicbox.conf
 f 0644 "$src/systemd/mpd.socket.d/musicbox.conf" usr/lib/systemd/system/mpd.socket.d/musicbox.conf
-f 0644 "$src/systemd/caddy.service.d/musicbox.conf" usr/lib/systemd/system/caddy.service.d/musicbox.conf
 f 0644 "$src/udev/90-musicbox-rtc.rules" usr/lib/udev/rules.d/90-musicbox-rtc.rules
 f 0644 "$src/udev/91-musicbox-rfkill.rules" usr/lib/udev/rules.d/91-musicbox-rfkill.rules
 f 0644 "$src/polkit/50-musicbox.rules" usr/share/polkit-1/rules.d/50-musicbox.rules
@@ -28,7 +27,6 @@ f 0644 "$src/modules-load.d/musicbox.conf" usr/lib/modules-load.d/musicbox.conf
 f 0644 "$src/journald/musicbox.conf" usr/lib/systemd/journald.conf.d/musicbox.conf
 f 0644 "$src/nm/musicbox-captive.conf" etc/NetworkManager/dnsmasq-shared.d/musicbox-captive.conf
 f 0644 "$src/mpd/mpd.conf" etc/musicbox/mpd.conf
-f 0644 "$src/caddy/Caddyfile" etc/musicbox/Caddyfile
 
 d DEBIAN
 size=$(du -sk "$root" | cut -f1)

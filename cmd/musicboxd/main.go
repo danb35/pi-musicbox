@@ -35,6 +35,7 @@ import (
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/scheduler"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/store"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/system"
+	"forgejo.familybrown.org/dan/pi-musicbox/internal/web"
 )
 
 func main() {
@@ -49,9 +50,9 @@ func main() {
 	buttonLine := flag.Int("button-gpio", 27, "GPIO line of the play/stop button (to GND); -1 for none")
 	ledLine := flag.Int("led-gpio", 22, "GPIO line of the status LED; -1 for none")
 	faultLine := flag.Int("faultz-gpio", 23, "GPIO line of the amp's FAULTZ output (open drain); -1 to ignore")
-	listen := flag.String("listen", "unix:/run/musicbox/api.sock", `API address: "unix:/path" or host:port`)
+	listen := flag.String("listen", ":80", `address for the UI and API: host:port, or "unix:/path"`)
 	musicDir := flag.String("music-dir", "/data/music", "MPD's music directory (uploads go here)")
-	webDir := flag.String("web", "", "also serve the web UI from this directory (development; Caddy does it on the device)")
+	webDir := flag.String("web", "/usr/share/musicbox/web", `serve the web UI from this directory ("" for the API only)`)
 	outDir := flag.String("outputs-dir", "/data/musicbox-mpd", "directory MPD includes outputs.conf from (and reads the test sound)")
 	useBT := flag.Bool("bluetooth", true, "manage Bluetooth speakers")
 	wifiIface := flag.String("wifi", "wlan0", `Wi-Fi interface to manage (hotspot fallback, §8); "" to leave Wi-Fi alone`)
@@ -335,13 +336,10 @@ func main() {
 
 	var h http.Handler = srv.Handler()
 	if *webDir != "" {
-		mux := http.NewServeMux()
-		mux.Handle("/api/", h)
-		mux.Handle("/", api.Static(*webDir))
-		h = mux
+		h = web.Handler(*webDir, h)
 	}
 	if err := serve(ctx, *listen, h, log); err != nil {
-		log.Error("API listener", "addr", *listen, "err", err)
+		log.Error("web listener", "addr", *listen, "err", err)
 		os.Exit(1)
 	}
 
@@ -390,9 +388,9 @@ func importOnce(db *store.Store, path string, log *slog.Logger) error {
 	return nil
 }
 
-// serve starts the API on addr ("unix:/path" or host:port) and stops it
-// when ctx is cancelled. A unix socket is made group-accessible (0660) so
-// Caddy, in the musicbox group, can connect.
+// serve starts the UI and API on addr (host:port, or "unix:/path" for
+// testing) and stops it when ctx is cancelled. Binding port 80 needs
+// CAP_NET_BIND_SERVICE, which the unit grants.
 func serve(ctx context.Context, addr string, h http.Handler, log *slog.Logger) error {
 	network := "tcp"
 	if p, ok := strings.CutPrefix(addr, "unix:"); ok {
@@ -411,7 +409,9 @@ func serve(ctx context.Context, addr string, h http.Handler, log *slog.Logger) e
 			return err
 		}
 	}
-	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
+	// No read or write timeout: uploads over weak Wi-Fi are slow, and
+	// /api/events is a stream that stays open.
+	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	go func() {
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -425,7 +425,7 @@ func serve(ctx context.Context, addr string, h http.Handler, log *slog.Logger) e
 			log.Error("API server", "err", err)
 		}
 	}()
-	log.Info("API listening", "network", network, "addr", addr)
+	log.Info("listening", "network", network, "addr", addr)
 	return nil
 }
 

@@ -13,8 +13,6 @@ id musicbox >/dev/null 2>&1 ||
 for g in audio gpio i2c netdev; do
 	getent group "$g" >/dev/null && usermod -a -G "$g" musicbox
 done
-# Caddy reaches musicboxd's socket through the musicbox group.
-getent passwd caddy >/dev/null && usermod -a -G musicbox caddy
 
 # --- Data (its own partition on the prebuilt image, §11) --------------------
 install -d -m 0755 /data
@@ -58,7 +56,7 @@ sed -i '/^127\.0\.1\.1[[:space:]]/d' /etc/hosts
 
 # --- Services ----------------------------------------------------------------
 enable() { systemctl enable "$@" >/dev/null 2>&1 || true; }
-enable mpd.socket musicboxd.service musicbox-rtc-save.timer musicbox-pin-reset.path bluealsa.service caddy.service
+enable mpd.socket musicboxd.service musicbox-rtc-save.timer musicbox-pin-reset.path bluealsa.service
 
 if [ "$live" ]; then
 	systemctl daemon-reload
@@ -71,6 +69,5 @@ if [ "$live" ]; then
 	systemctl stop mpd.service mpd.socket
 	systemctl start mpd.socket mpd.service
 	systemctl restart musicboxd.service
-	systemctl restart caddy.service
 fi
 exit 0

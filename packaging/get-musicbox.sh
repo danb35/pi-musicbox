@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/danb35/pi-musicbox/master/packaging/get-musicbox.sh | sudo sh
 #
 # Downloads the newest release's .deb from GitHub and installs it with apt,
-# which pulls in MPD, Caddy, BlueALSA and the rest. Safe to run again to
+# which pulls in MPD, BlueALSA, NetworkManager and the rest. Safe to run again to
 # upgrade. Set MUSICBOX_DEB_URL to install a specific .deb instead.
 set -eu
 
@@ -35,7 +35,7 @@ curl -fsSL -o "$deb" "$url"
 dpkg-deb --info "$deb" >/dev/null 2>&1 || die "the download isn't a valid .deb"
 chmod 0644 "$deb"
 
-say "installing (this pulls in MPD, Caddy and friends; a few minutes on a Zero 2 W)"
+say "installing (this pulls in MPD, BlueALSA and friends; a few minutes on a Zero 2 W)"
 apt-get update -qq
 DEBIAN_FRONTEND=noninteractive apt-get install -y "$deb"
 

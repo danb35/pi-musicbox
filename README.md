@@ -125,9 +125,12 @@ With a package you built or downloaded yourself:
 sudo apt install ./musicbox_<version>_arm64.deb
 ```
 
-This pulls in MPD, Caddy, BlueALSA, NetworkManager and the rest. It sets
+This pulls in MPD, BlueALSA, NetworkManager and the rest. It sets
 up the DAC, RTC and pins in `/boot/firmware/config.txt`, so reboot once
 afterwards. Then open `http://<hostname>.local/`.
+
+The web UI is served by musicboxd itself on port 80, so the Pi shouldn't
+run another web server.
 
 On this kind of install `/data` lives on the system partition, so the
 read-only option isn't available. Removing the package keeps your music
@@ -223,12 +226,12 @@ image/build.sh   # image/work/pi-gen/deploy/pi-musicbox-<version>.img.xz
 
 | Path | What's there |
 |---|---|
-| `cmd/musicboxd` | The service: scheduler, MPD control, API, Wi-Fi, power, button/LED |
+| `cmd/musicboxd` | The service: web server, scheduler, MPD control, API, Wi-Fi, power, button/LED |
 | `cmd/musicbox-helper` | The few root-only actions (DAC overlay, read-only switch, PIN reset) |
 | `cmd/musicbox-schedule` | CLI that prints what a schedule file would do |
 | `internal/` | Go packages (scheduler, mpd, api, store, netwatch, power, outputs, …) |
 | `web/` | The Svelte web UI |
-| `packaging/` | The `.deb`: systemd units, MPD and Caddy configs, polkit rules, installer |
+| `packaging/` | The `.deb`: systemd units, MPD config, polkit rules, installer |
 | `image/` | pi-gen stage and build script for the SD-card image |
 | `docs/` | Wiring diagrams |
 
@@ -243,7 +246,7 @@ rules, networking, power management, and a log of decisions.
 
 - City data for the location search: © [GeoNames](https://www.geonames.org/),
   licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-- Built on [MPD](https://www.musicpd.org/), [Caddy](https://caddyserver.com/),
+- Built on [MPD](https://www.musicpd.org/),
   [BlueALSA](https://github.com/arkq/bluez-alsa),
   [NetworkManager](https://networkmanager.dev/) and
   [Svelte](https://svelte.dev/).

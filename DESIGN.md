@@ -234,10 +234,9 @@ which:
 - sets up the `musicbox` user and the `/data` directories;
 - enables the services.
 
-It `Conflicts:` with `fake-hwclock`. It also ships the RTC units, and MPD
-and Caddy drop-ins pointing at `/etc/musicbox/mpd.conf` and
-`/etc/musicbox/Caddyfile`, so the `mpd` and `caddy` packages' own configs
-are left alone. (Phases 1–6 used a `packaging/install-pi.sh` script that
+It `Conflicts:` with `fake-hwclock`. It also ships the RTC units, and an MPD
+drop-in pointing at `/etc/musicbox/mpd.conf`, so the `mpd` package's own
+config is left alone. (Phases 1–6 used a `packaging/install-pi.sh` script that
 overwrote them; the package's `preinst` cleans up after it.)
 
 - **RTC read at boot:** Debian's hwclock udev hook does nothing under
@@ -256,12 +255,10 @@ overwrote them; the package's `preinst` cleans up after it.)
 
 ```
                          ┌───────────────── Pi Zero 2 W ─────────────────┐
- Phone / laptop  ──HTTP──► Caddy :80                                      │
+ Phone / laptop  ──HTTP──► musicboxd (Go) :80                             │
  (hostname.local or      │  ├─ /              → static UI (Svelte build)  │
-  10.42.0.1 in hotspot)  │  ├─ /api, /events  → unix:/run/musicbox/api.sock
-                         │  └─ captive-portal probes → redirect to /      │
-                         │                                                │
-                         │  musicboxd (Go)                                │
+  10.42.0.1 in hotspot)  │  ├─ /api/…         → API, /api/events (SSE)    │
+                         │  ├─ captive-portal probes → redirect to /      │
                          │  ├─ library / uploads    → /data/music         │
                          │  ├─ playlists            → MPD stored playlists│
                          │  ├─ scheduler (solar + fixed + duration)       │
@@ -282,8 +279,7 @@ overwrote them; the package's `preinst` cleans up after it.)
 | Component | Source | Role |
 |---|---|---|
 | MPD | Debian package | Decoding, playback, outputs, software volume, stored playlists |
-| Caddy | Debian package (or Caddy apt repo) | Static UI, reverse proxy to API, captive-portal handling |
-| musicboxd | **this project (Go)** | API, scheduler, Wi-Fi, outputs, system settings |
+| musicboxd | **this project (Go)** | Web server (UI, API, captive portal), scheduler, Wi-Fi, outputs, system settings |
 | Web UI | **this project (Svelte)** | Static SPA, built at release time |
 | NetworkManager | Pi OS default | Wi-Fi client profiles + hotspot (with `dnsmasq-base`) |
 | avahi-daemon | Pi OS default | `hostname.local` |
@@ -292,7 +288,8 @@ overwrote them; the package's `preinst` cleans up after it.)
 
 ### 4.2 Resource budget (approx.)
 
-MPD ~20 MB, Caddy ~30 MB, musicboxd ~15–25 MB, NM/avahi/BlueALSA ~20 MB.
+MPD ~20–65 MB (depends on the library), musicboxd ~15–25 MB,
+NM/avahi/BlueALSA ~20 MB. (Caddy, used until 2026-12-01, took ~35 MB.)
 Comfortable within 512 MB. 64-bit Pi OS Lite is fine; 32-bit would save a
 little RAM if ever needed.
 
@@ -328,10 +325,23 @@ Timezones come from the system tzdata (`time.LoadLocation`); embed
 
 - Runs as system user `musicbox` (group `musicbox`; supplementary `audio`,
   `gpio`, `i2c`), via systemd unit.
-- Listens on a unix socket `/run/musicbox/api.sock`, mode 0660 in a 0750
-  directory. Caddy proxies to it and is a member of group `musicbox`.
-  `musicboxd -listen 127.0.0.1:8080 -web web/dist` serves API and UI
-  directly for development.
+- **Serves HTTP on port 80 itself** (`internal/web`), with only
+  `CAP_NET_BIND_SERVICE` granted by the unit:
+  - `/api/…` goes to the API, never compressed: `/api/events` is a live
+    stream (issue #40).
+  - Everything else is the UI from `/usr/share/musicbox/web`. Unknown
+    paths get `index.html` (single-page app), but a missing
+    `/assets/…` file is a 404. Assets are cached for a year (their names
+    carry a hash), `index.html` is revalidated, and text files over 512
+    bytes are gzipped once and kept in memory.
+  - Captive-portal probes from hotspot clients redirect to the UI (§8.2).
+  - No read or write timeouts (slow uploads, the open stream); 10 s to read
+    request headers.
+  - This replaced Caddy (2026-12-01): Debian 13's Caddy 2.6 buffered the
+    stream through its gzip encoder and crashed on `systemctl reload`
+    with streams open, and it cost ~35 MB for a job this small.
+  - `musicboxd -listen 127.0.0.1:8080 -web web/dist` runs it unprivileged
+    for development; `-listen unix:/path` also works.
 - Talks to MPD over `/run/mpd/socket`.
 - Privileged actions via **polkit rules** for the `musicbox` user:
   NetworkManager, BlueZ, `org.freedesktop.hostname1`,
@@ -551,10 +561,10 @@ Global settings that affect all schedules:
 - Large touch targets; works one-handed on a phone in the cold.
 - Every schedule shows what it will **actually do**, in real times.
 - Confirm only destructive actions.
-- Static Svelte SPA served by Caddy; live updates over SSE.
+- Static Svelte SPA served by musicboxd; live updates over SSE.
 - **Implemented (Phase 2)** in `web/` with Svelte 5 + Vite. Routing is
   hash-based (`#/schedules/3`), so the server needs no route knowledge;
-  Caddy still falls back to `index.html`. Times are always shown in the
+  the server still falls back to `index.html`. Times are always shown in the
   music box's time zone, not the phone's. Light and dark follow the phone.
   Built with Node in Docker (`make web`, image pinned to
   `node:24.22.3-alpine`), so a release needs only Go and Docker; the build
@@ -679,7 +689,7 @@ there too, so pre-seeding Wi-Fi at flash time works with no extra steps.
 3. **Captive portal:**
    - `/etc/NetworkManager/dnsmasq-shared.d/musicbox-captive.conf`:
      `address=/#/10.42.0.1` (all DNS → the Pi).
-   - Caddy answers OS connectivity probes (`/generate_204`,
+   - musicboxd answers OS connectivity probes (`/generate_204`,
      `/hotspot-detect.html`, `/ncsi.txt`, `/connecttest.txt`, …) with a
      redirect to `http://10.42.0.1/`, so phones pop up the UI. Only
      requests from `10.42.0.0/24` are redirected. Verified with a phone:
@@ -1146,7 +1156,6 @@ packaging/
   debian/               .deb packaging
   systemd/              unit files
   polkit/               rules
-  caddy/Caddyfile
   mpd/mpd.conf.tmpl
   nm/                   hotspot profile template, captive.conf
 image/                  pi-gen config, stage and build script for the SD-card image
@@ -1179,7 +1188,7 @@ DESIGN.md
    - **Layout:** binaries in `/usr/bin`; units, drop-ins, udev, polkit and
      modules-load files under `/usr/lib` or `/usr/share`; conffiles in
      `/etc/musicbox` plus the captive-portal DNS file.
-   - **Dependencies:** `Depends:` pulls in MPD, Caddy, BlueALSA, avahi,
+   - **Dependencies:** `Depends:` pulls in MPD, BlueALSA, avahi,
      NetworkManager and polkit; raspi-config is only `Recommends:`.
    - **Data:** removing the package keeps `/data`. Purging also removes the
      `config.txt` block.
@@ -1245,6 +1254,7 @@ DESIGN.md
 | 2026-12-01 | Phase 7 packaging: a .deb replaces install-pi.sh; own MPD/Caddy configs in /etc/musicbox via unit drop-ins instead of overwriting the mpd and caddy packages' conffiles; one-line installer fetches from the public GitHub mirror |
 | 2026-12-01 | SD image with pi-gen in Docker; `/data` as partition 3 made on first boot (root capped at 4–6 GiB) rather than at build time, so the download stays small and the card's size is known; Wi-Fi on by default for the hotspot |
 | 2026-12-01 | The amp board in hand doesn't break out `SDZ` (chip under a bonded heatsink) → switch its 12 V supply with a P-MOSFET high-side switch driven through an NPN from GPIO17 instead; same GPIO polarity, no software change, zero off draw |
+| 2026-12-01 | **musicboxd serves the UI itself on port 80; Caddy dropped** (issue #40). Debian's Caddy 2.6 gzipped the SSE stream (UI stuck on "Connecting…") and panicked on reload; a Go handler does the same job in ~200 lines and saves ~35 MB. Upgrades from 0.1.x stop and disable Caddy and remove the old Caddyfile; VERSION 0.2.0 |
 | 2026-11-29 | Battery is ABKpower 12 V 20 Ah (~205 Wh usable, 20 A BMS, no data port, no low-temp charge cutoff listed); no freezing expected, so no cold-charge hardware; INA226 shunt (see 11-30 entry); re-anchor voltage defaults to 14.0 V until the controller's values are known |
 
 ## 16. Open questions
