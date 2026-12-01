@@ -9,6 +9,8 @@
   import Settings from './pages/Settings.svelte'
   import Power from './pages/Power.svelte'
   import AskDialog from './lib/AskDialog.svelte'
+  import PinDialog from './lib/PinDialog.svelte'
+  import { refreshAuth } from './lib/auth.svelte.js'
 
   const tabs = [
     { id: 'home', label: 'Home', icon: 'M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z' },
@@ -20,7 +22,7 @@
   const pages = { home: Home, music: Music, playlists: Playlists, schedules: Schedules, settings: Settings, power: Power }
   const Page = $derived(pages[route.page] || Home)
 
-  onMount(connect)
+  onMount(() => { connect(); refreshAuth() })
 </script>
 
 <header>
@@ -44,6 +46,7 @@
 </nav>
 
 <AskDialog />
+<PinDialog />
 
 <style>
   header {

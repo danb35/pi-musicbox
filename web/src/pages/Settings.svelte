@@ -4,6 +4,7 @@
   import { fmtTime } from '../lib/format.js'
   import WifiSettings from './WifiSettings.svelte'
   import SpeakerSettings from './SpeakerSettings.svelte'
+  import PinSettings from './PinSettings.svelte'
 
   let sys = $state(null)
   let form = $state(null)
@@ -181,6 +182,8 @@
   </section>
 
   <button class="primary wide" onclick={save} disabled={saving}>Save settings</button>
+
+  <PinSettings />
 {:else if !error}
   <p class="empty">Loading…</p>
 {/if}

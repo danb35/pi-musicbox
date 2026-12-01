@@ -1,4 +1,5 @@
 // Thin wrapper over the musicboxd API (DESIGN.md §5.4).
+import { auth } from './auth.svelte.js'
 
 export class ApiError extends Error {
   constructor(status, message, body) {
@@ -22,6 +23,13 @@ async function request(method, path, body) {
   }
   if (res.status === 204) return null
   const data = await res.json().catch(() => null)
+  if (res.status === 401 && data?.pin_required) {
+    auth.authorized = false
+    auth.needed = true
+    // The PIN dialog explains; an empty message keeps pages from also
+    // showing an error banner that would outlive the unlock.
+    throw new ApiError(401, '', data)
+  }
   if (!res.ok) throw new ApiError(res.status, data?.error || `Something went wrong (${res.status})`, data)
   return data
 }

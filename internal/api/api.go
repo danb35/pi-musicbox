@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"time"
 
+	"forgejo.familybrown.org/dan/pi-musicbox/internal/auth"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/geo"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/mpd"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/scheduler"
@@ -75,6 +76,9 @@ type Server struct {
 	TestSoundURI string       // what MPD plays for "Play test sound"
 	Reboot       func() error // nil disables POST /api/system/reboot
 
+	// Auth is the optional PIN (§8.3); nil disables it entirely.
+	Auth *auth.Auth
+
 	bt btState
 
 	broker broker
@@ -125,6 +129,11 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("PUT /api/power/settings", s.updatePowerSettings)
 	m.HandleFunc("GET /api/power/history", s.powerHistory)
 
+	m.HandleFunc("GET /api/auth", s.authStatus)
+	m.HandleFunc("POST /api/auth/login", s.login)
+	m.HandleFunc("POST /api/auth/logout", s.logout)
+	m.HandleFunc("PUT /api/auth/pin", s.setPIN)
+
 	m.HandleFunc("GET /api/outputs", s.outputsList)
 	m.HandleFunc("PUT /api/outputs/default", s.setDefaultOutput)
 	m.HandleFunc("POST /api/outputs/test", s.testOutput)
@@ -146,7 +155,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusNotFound, "no such endpoint")
 	})
-	return m
+	return s.guard(m)
 }
 
 // Notify tells SSE clients that something changed (player, schedules,

@@ -1,0 +1,6 @@
+[Unit]
+Description=Turn the music box PIN off
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/musicbox-helper reset-pin
