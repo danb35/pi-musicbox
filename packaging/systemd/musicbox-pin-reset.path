@@ -1,0 +1,12 @@
+[Unit]
+Description=Watch for a PIN reset file on the boot partition (DESIGN.md §8.3)
+
+# Create an empty file called musicbox-reset-pin on the SD card's boot
+# partition (from any computer) to turn the PIN off.
+[Path]
+PathExists=/boot/firmware/musicbox-reset-pin
+PathExists=/boot/firmware/musicbox-reset-pin.txt
+Unit=musicbox-pin-reset.service
+
+[Install]
+WantedBy=multi-user.target

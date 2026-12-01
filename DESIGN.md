@@ -664,6 +664,28 @@ there too, so pre-seeding Wi-Fi at flash time works with no extra steps.
   the boot partition (`/boot/firmware/musicbox-reset-pin`) from another
   computer.
 
+*Implemented (Phase 6, `internal/auth`):*
+- **Storage:** the PIN is bcrypt-hashed. Sessions are random 256-bit tokens
+  stored only as SHA-256 hashes (at most 50), lasting a year. Both live in
+  the settings table.
+- **Cookie:** `musicbox_session` is HttpOnly and SameSite=Strict, so it
+  also blocks cross-site requests. It can't be Secure, because the box is
+  plain HTTP (§8.4).
+- **Without the PIN:** `GET /api/status`, `GET /api/events` and
+  `GET /api/auth`, plus login and logout. Everything else returns
+  `401 {"pin_required": true}`, and the UI's in-page PIN dialog takes it
+  from there. It works in captive-portal sheets too.
+- **Changing the PIN** (or turning it off) needs a session and logs out
+  every other phone.
+- **Rate limit:** 5 free tries, then the wait doubles from 1 s up to
+  15 min. It's device-wide, not per client: simpler, and at worst it
+  delays the owner briefly.
+- **Reset:** the reset works by *creating* the file (`musicbox-reset-pin`,
+  or `musicbox-reset-pin.txt` as Notepad saves it).
+  `musicbox-pin-reset.path` starts the root helper, which deletes the file
+  (so it works once) and leaves a marker; `musicboxd` clears the PIN within
+  30 s. Tested on the Pi: 14 s. The button hold is in the button/LED work.
+
 ### 8.4 mDNS and HTTPS
 
 - `avahi-daemon` advertises `<hostname>.local`. Renaming runs
@@ -1097,6 +1119,7 @@ DESIGN.md
 | 2026-11-30 | Phase 3: Wi-Fi via `nmcli` (not raw D-Bus): NM's own stable client, easy to parse and test. Polkit rule grants the `musicbox` user NetworkManager and hostname1. Hotspot password is a **fixed default `musicbox`**, changeable (resolves §16) |
 | 2026-11-30 | Phase 4: own INA226 driver over i2c-dev (no periph dependency); monitor `auto` by default; voltage floor latches until 13.2 V resting; Conserve applies to shows starting after it begins. Untested against real hardware until the INA226 and DS18B20 are wired |
 | 2026-11-30 | Phase 5: MPD outputs via an included file written by `musicboxd` (no root); DAC overlay via a polkit-started root oneshot unit instead of sudo (incompatible with `NoNewPrivileges`); Bluetooth radio off until used; amp only for the DAC output |
+| 2026-12-01 | Optional PIN: bcrypt + hashed long-lived session cookies, device-wide backoff; reset by creating a file on the boot partition (path unit → root helper → marker) |
 | 2026-11-29 | Battery is ABKpower 12 V 20 Ah (~205 Wh usable, 20 A BMS, no data port, no low-temp charge cutoff listed); no freezing expected, so no cold-charge hardware; INA226 shunt (see 11-30 entry); re-anchor voltage defaults to 14.0 V until the controller's values are known |
 
 ## 16. Open questions

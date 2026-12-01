@@ -24,6 +24,7 @@ import (
 	_ "time/tzdata" // fallback if the system has no zoneinfo
 
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/api"
+	"forgejo.familybrown.org/dan/pi-musicbox/internal/auth"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/bluetooth"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/mpd"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/netwatch"
@@ -227,6 +228,11 @@ func main() {
 	srv.Reboot = func() error { return exec.Command("systemctl", "reboot").Run() }
 	go omgr.Run(ctx)
 
+	// Optional PIN (§8.3). A marker from musicbox-helper reset-pin (a file
+	// on the boot partition, or a button hold) turns it off.
+	srv.Auth = &auth.Auth{DB: db}
+	go watchPINReset(ctx, srv, log)
+
 	var h http.Handler = srv.Handler()
 	if *webDir != "" {
 		mux := http.NewServeMux()
@@ -321,4 +327,29 @@ func serve(ctx context.Context, addr string, h http.Handler, log *slog.Logger) e
 	}()
 	log.Info("API listening", "network", network, "addr", addr)
 	return nil
+}
+
+// pinResetMarker is left by musicbox-helper reset-pin.
+const pinResetMarker = "/data/musicbox/reset-pin"
+
+// watchPINReset turns the PIN off when the reset marker appears.
+func watchPINReset(ctx context.Context, srv *api.Server, log *slog.Logger) {
+	t := time.NewTicker(30 * time.Second)
+	defer t.Stop()
+	for {
+		if _, err := os.Stat(pinResetMarker); err == nil {
+			if err := srv.Auth.Reset(ctx); err != nil {
+				log.Error("resetting PIN", "err", err)
+			} else {
+				os.Remove(pinResetMarker)
+				log.Warn("PIN turned off by the reset file on the boot partition")
+				srv.Notify()
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }

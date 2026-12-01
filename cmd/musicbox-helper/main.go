@@ -3,6 +3,8 @@
 // which polkit lets the musicbox user start (DESIGN.md §5.3, §12).
 //
 //	musicbox-helper set-dac <overlay>   set the I2S DAC overlay in config.txt
+//	musicbox-helper reset-pin           turn the PIN off (§8.3), from
+//	                                    musicbox-pin-reset.path
 //
 // The overlay must be on a fixed whitelist, and only the DAC line inside
 // install-pi.sh's marked block in config.txt is changed. A reboot applies it.
@@ -11,6 +13,8 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/user"
+	"strconv"
 
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/outputs"
 )
@@ -21,11 +25,17 @@ const (
 )
 
 func main() {
-	if len(os.Args) != 3 || os.Args[1] != "set-dac" {
-		fmt.Fprintln(os.Stderr, "usage: musicbox-helper set-dac <overlay>")
+	var err error
+	switch {
+	case len(os.Args) == 3 && os.Args[1] == "set-dac":
+		err = setDAC(os.Args[2])
+	case len(os.Args) == 2 && os.Args[1] == "reset-pin":
+		err = resetPIN()
+	default:
+		fmt.Fprintln(os.Stderr, "usage: musicbox-helper set-dac <overlay> | reset-pin")
 		os.Exit(2)
 	}
-	if err := setDAC(os.Args[2]); err != nil {
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "musicbox-helper:", err)
 		os.Exit(1)
 	}
@@ -55,5 +65,37 @@ func setDAC(name string) error {
 		return err
 	}
 	fmt.Printf("DAC overlay set to %s; reboot to apply\n", name)
+	return nil
+}
+
+// The PIN reset file someone creates on the boot partition from another
+// computer (Windows Notepad adds .txt), and the marker musicboxd watches for.
+var resetFiles = []string{"/boot/firmware/musicbox-reset-pin", "/boot/firmware/musicbox-reset-pin.txt"}
+
+const resetMarker = "/data/musicbox/reset-pin"
+
+// resetPIN deletes the reset file (so it works once) and leaves a marker
+// for musicboxd, which owns the database, to clear the PIN.
+func resetPIN() error {
+	found := false
+	for _, f := range resetFiles {
+		if err := os.Remove(f); err == nil {
+			found = true
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+	}
+	if !found {
+		return nil
+	}
+	if err := os.WriteFile(resetMarker, nil, 0o644); err != nil {
+		return err
+	}
+	if u, err := user.Lookup("musicbox"); err == nil {
+		uid, _ := strconv.Atoi(u.Uid)
+		gid, _ := strconv.Atoi(u.Gid)
+		os.Chown(resetMarker, uid, gid)
+	}
+	fmt.Println("PIN reset requested")
 	return nil
 }

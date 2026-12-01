@@ -3,6 +3,7 @@
   import { api } from '../lib/api.js'
   import { fmtTime, fmtDay } from '../lib/format.js'
   import JoinNetwork from './JoinNetwork.svelte'
+  import { auth } from '../lib/auth.svelte.js'
 
   let playlists = $state([])
   let choice = $state(localStorage.getItem('musicbox.playlist') || '')
@@ -151,6 +152,9 @@
 
   <div class="row chips">
     <span class="chip">🕓 {fmtTime(st.time, tz)} <span class="muted">{tz}</span></span>
+    {#if auth.pinSet && !auth.authorized}
+      <button class="chip lock" onclick={() => (auth.needed = true)}>🔒 Locked · Unlock</button>
+    {/if}
     {#if st.battery}
       {@const b = st.battery}
       <a class="chip" class:warn={b.level !== 'normal'} href="#/power">🔋 {b.percent != null ? b.percent + '%' : b.volts.toFixed(1) + ' V'}{b.charging ? ' ⚡' : ''}</a>
@@ -176,4 +180,5 @@
   .vol { display: block; margin-top: 12px; }
   .chips { margin-top: 4px; }
   .setup { border-color: var(--accent); }
+  .lock { border: none; cursor: pointer; font: inherit; font-size: 0.85rem; min-height: 0; }
 </style>
