@@ -97,22 +97,33 @@
   <path d="M720 320 V120 H760" class="pos"/>
   <rect x="760" y="113" width="40" height="14" class="fuse"/><path d="M760 120 H800" stroke="#333" stroke-width="1"/>
   <text x="780" y="107" class="lbl" text-anchor="middle">F3 5 A</text>
-  <path d="M800 120 H840" class="pos"/>
+  <path d="M800 120 H810" class="pos"/>
+
+  <!-- Amp power switch (P-MOSFET high-side) -->
+  <rect x="810" y="103" width="62" height="34" class="box"/>
+  <text x="841" y="118" class="lbl" text-anchor="middle">P-FET</text>
+  <text x="841" y="131" class="sub" text-anchor="middle">switch</text>
+  <path d="M872 120 H890" class="pos"/>
+  <path d="M841 137 V149 H740" class="sig"/>
+  <text x="742" y="144" class="lbl">GPIO17 →</text>
 
   <!-- Amp -->
-  <rect x="840" y="80" width="200" height="120" class="box"/>
-  <text x="940" y="102" class="title" text-anchor="middle">TPA3116D2 amp</text>
+  <rect x="890" y="80" width="150" height="120" class="box"/>
+  <text x="965" y="102" class="title" text-anchor="middle">TPA3116D2 amp</text>
   <text x="1032" y="124" class="sub" text-anchor="end">4.5–26 V</text>
-  <text x="1032" y="141" class="sub" text-anchor="end">SDZ reworked, see 2.</text>
-  <text x="1032" y="158" class="sub" text-anchor="end">remove always-on LED</text>
-  <text x="848" y="124" class="lbl">VCC</text>
-  <text x="848" y="153" class="lbl">SDZ</text>
-  <text x="848" y="179" class="lbl">IN L/G/R</text>
+  <text x="1032" y="141" class="sub" text-anchor="end">supply switched</text>
+  <text x="898" y="124" class="lbl">VCC</text>
+  <text x="898" y="179" class="lbl">IN L/G/R</text>
   <text x="1032" y="194" class="lbl" text-anchor="end">GND</text>
-  <path d="M740 149 H840" class="sig"/>
-  <text x="742" y="144" class="lbl">SDZ ← GPIO17</text>
-  <path d="M740 175 H840" class="aud"/>
+  <path d="M740 175 H890" class="aud"/>
   <text x="742" y="170" class="lbl">IN ← DAC</text>
+
+  <!-- Amp switch detail -->
+  <rect x="740" y="210" width="310" height="72" class="box"/>
+  <text x="750" y="226" class="lbl" font-weight="600">Amp switch (off unless GPIO17 is high)</text>
+  <text x="750" y="242" class="sub">P-FET (IRF4905): S ← F3, D → amp VCC, 10 kΩ G–S</text>
+  <text x="750" y="257" class="sub">NPN (2N3904): C → 1 kΩ → G, E → GND</text>
+  <text x="750" y="272" class="sub">B ← 4.7 kΩ ← GPIO17; 100 kΩ B → GND</text>
 
   <!-- Speakers -->
   <path d="M1040 105 H1080" class="spk"/>
@@ -165,8 +176,8 @@
   <text x="478" y="734" class="lbl">GPIO18 BCK (pin 12)</text>
   <text x="478" y="764" class="lbl">GPIO19 LRCK (pin 35)</text>
   <text x="478" y="794" class="lbl">GPIO21 DIN (pin 40)</text>
-  <text x="478" y="864" class="lbl">GPIO17 AMP_SDZ (pin 11)</text>
-  <text x="478" y="894" class="lbl">GPIO23 AMP_FAULTZ (pin 16)</text>
+  <text x="478" y="864" class="lbl">GPIO17 AMP_SW (pin 11)</text>
+  <text x="478" y="894" class="lbl">GPIO23 FAULTZ (pin 16)</text>
   <text x="478" y="964" class="lbl">5V (pin 2)</text>
   <text x="478" y="994" class="lbl">GND (pin 39)</text>
 
@@ -204,17 +215,16 @@
   <text x="60" y="980" class="lbl">→ amp IN (L / G / R),</text>
   <text x="60" y="995" class="sub">shielded cable, keep short</text>
 
-  <!-- SDZ rework -->
+  <!-- Amp switch control -->
   <path d="M470 860 H340" class="sig"/>
   <rect x="190" y="840" width="150" height="66" class="box"/>
-  <text x="265" y="857" class="lbl" text-anchor="middle">→ amp SDZ via 1 kΩ</text>
-  <text x="265" y="873" class="sub" text-anchor="middle">100 kΩ SDZ → GND</text>
-  <text x="265" y="889" class="sub" text-anchor="middle">remove board SDZ pull-up</text>
+  <text x="265" y="857" class="lbl" text-anchor="middle">→ amp switch NPN</text>
+  <text x="265" y="873" class="sub" text-anchor="middle">4.7 kΩ to the base</text>
+  <text x="265" y="889" class="sub" text-anchor="middle">100 kΩ base → GND</text>
   <text x="265" y="902" class="sub" text-anchor="middle">GPIO high = amp on</text>
 
-  <!-- FAULTZ optional -->
-  <path d="M470 890 H350" class="sig" stroke-dasharray="5 3"/>
-  <text x="355" y="885" class="sub">← amp FAULTZ (opt.)</text>
+  <!-- FAULTZ: not broken out on this amp -->
+  <text x="342" y="885" class="sub">FAULTZ: not connected</text>
 
   <!-- 5V / GND from buck -->
   <path d="M470 960 H380" class="v5"/>
@@ -274,6 +284,6 @@
   <text x="40" y="1064" class="title">Notes</text>
   <text x="40" y="1084" class="lbl">• The buck converter must be non-isolated, so the Pi, DAC and amp share one ground (battery −). Charging current also passes the shunt (controller BAT+ is on its load side), so the INA226 sees net in/out.</text>
   <text x="40" y="1102" class="lbl">• INA226 module: battery side of the shunt = IN+, load side = IN− → discharge reads positive (software can flip the sign). Use the ring-lug pads for the battery current.</text>
-  <text x="40" y="1120" class="lbl">• The amp stays off unless the Pi drives GPIO17 high (100 kΩ pull-down on SDZ). Never connect a GPIO to SDZ while the board's pull-up to 12 V is still in place.</text>
+  <text x="40" y="1120" class="lbl">• The amp's 12 V supply is switched on the + side (its input ground is shared with the DAC). It stays off unless the Pi drives GPIO17 high; GPIO17 only drives the NPN, never the 12 V gate.</text>
   <text x="40" y="1138" class="lbl">• Colours: red = +12 V / 3V3, black = GND, orange = 5 V, blue = GPIO, green = I2C, purple = audio, dashed grey = connections on the INA226 board.</text>
 </svg>

@@ -6,9 +6,10 @@ import (
 	"github.com/warthog618/go-gpiocdev"
 )
 
-// GPIOSwitch drives the TPA3116D2's SDZ pin from a GPIO: high = amp on.
-// The board has a pull-down on SDZ, so the amp is off whenever the line
-// isn't actively driven high.
+// GPIOSwitch drives the amp switch from a GPIO: high = amp on. That's the
+// P-MOSFET high-side switch on the amp's supply (or an enable pin such as
+// SDZ), which defaults to off, so the amp is off whenever the line isn't
+// actively driven high (DESIGN.md §9.2).
 type GPIOSwitch struct {
 	line *gpiocdev.Line
 }

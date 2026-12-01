@@ -47,7 +47,7 @@ but works for anything that should play on a schedule.
 | Raspberry Pi Zero 2 W | Other 64-bit Pis should work too |
 | PCM5102A I2S DAC | Line-level output; needs an amplifier |
 | DS3231 RTC module | Strongly recommended: keeps schedules right without internet |
-| Amplifier + speakers | e.g. a TPA3116D2 board, switched by GPIO through its `SDZ` pin |
+| Amplifier + speakers | e.g. a TPA3116D2 board, its 12 V supply switched by a GPIO-driven P-MOSFET |
 | Optional: INA226 + DS18B20 | Battery charge and temperature monitoring |
 | Optional: button + LED | Play/stop, recovery, status |
 
@@ -63,7 +63,7 @@ glance:
 |---|---|
 | I2C SDA / SCL (RTC, INA226) | 2 (3) / 3 (5) |
 | 1-Wire (DS18B20) | 4 (7) |
-| Amp on/off (`SDZ`) | 17 (11) |
+| Amp power switch | 17 (11) |
 | I2S BCK / LRCK / DIN (DAC) | 18 (12) / 19 (35) / 21 (40) |
 | Status LED | 22 (15) |
 | Amp fault (`FAULTZ`, optional) | 23 (16) |
