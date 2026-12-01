@@ -1025,6 +1025,12 @@ charging", "hot" above 50 °C) on the Battery page and Home.
     music, schedules and settings at every reboot, so the switch refuses and
     says why. The prebuilt image (Phase 7) must give `/data` its own
     partition.
+  - **Root only:** raspi-config writes `overlayroot=tmpfs`, which overlays
+    every filesystem below `/`, `/data` included, so writes there would
+    vanish at reboot too (issue #35). The helper switches it to
+    `overlayroot=tmpfs:recurse=0` (root only) after raspi-config turns it on,
+    and back to the plain form, which raspi-config can remove, before turning
+    it off.
   - **Blocked while read-only:** changes that live outside `/data`: joining
     or forgetting Wi-Fi (`/etc/netplan`), renaming (`/etc/hostname`),
     pairing or forgetting speakers (`/var/lib/bluetooth`) and the DAC
