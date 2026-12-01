@@ -2,7 +2,10 @@
   // One-series line chart of battery charge (or voltage while the charge
   // is still being estimated) over the last days, with a hover crosshair.
   // No legend: the title names the series.
-  let { points = [], metric = 'soc', tz, refs = [] } = $props()
+  import { zone } from '../lib/format.js'
+
+  let { points = [], metric = 'soc', tz: rawTz, refs = [] } = $props()
+  const tz = $derived(zone(rawTz))
 
   let width = $state(600)
   const H = 220, PAD = { l: 40, r: 12, t: 12, b: 28 }
