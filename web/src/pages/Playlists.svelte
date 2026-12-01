@@ -3,6 +3,9 @@
   import { live } from '../lib/live.svelte.js'
   import { api, enc } from '../lib/api.js'
   import { go } from '../lib/router.svelte.js'
+  import { createUploader, hasFiles, ACCEPT } from '../lib/uploads.svelte.js'
+  import UploadList from '../lib/UploadList.svelte'
+  import SortableList from '../lib/SortableList.svelte'
 
   let { arg } = $props()
 
@@ -19,7 +22,22 @@
   let editing = $state(null) // {orig, name, songs}
   let filter = $state('')
   let saving = $state(false)
-  let dragFrom = $state(-1)
+  let dropping = $state(false)
+  let unsaved = $state(false)
+  let picker = $state()
+
+  // Files dropped or picked here are uploaded and appended to this playlist.
+  const uploader = createUploader((file) => {
+    if (editing && !editing.songs.includes(file)) editing.songs.push(file)
+    unsaved = true
+    api.get('/library').then((l) => (library = l.songs)).catch(() => {})
+  })
+  function onDrop(e) {
+    if (!hasFiles(e)) return
+    e.preventDefault()
+    dropping = false
+    uploader.add([...e.dataTransfer.files])
+  }
 
   $effect(() => {
     if (!arg) { editing = null; return }
@@ -49,18 +67,6 @@
     if (on) editing.songs.push(file)
     else editing.songs = editing.songs.filter((f) => f !== file)
   }
-  function move(i, d) {
-    const j = i + d
-    if (j < 0 || j >= editing.songs.length) return
-    const s = editing.songs
-    ;[s[i], s[j]] = [s[j], s[i]]
-  }
-  function drop(i) {
-    if (dragFrom < 0 || dragFrom === i) return
-    const [x] = editing.songs.splice(dragFrom, 1)
-    editing.songs.splice(i, 0, x)
-    dragFrom = -1
-  }
 
   async function save() {
     error = ''
@@ -71,6 +77,7 @@
     try {
       if (editing.orig === null) await api.post('/playlists', { name, songs: editing.songs })
       else await api.put('/playlists/' + enc(editing.orig), { name, songs: editing.songs })
+      unsaved = false
       go('playlists')
     } catch (e) { error = e.message } finally { saving = false }
   }
@@ -119,23 +126,36 @@
     <h1 class="grow">{editing.orig === null ? 'New playlist' : 'Edit playlist'}</h1>
   </div>
 
-  <section class="card stack">
+  <section
+    class="card stack"
+    role="group"
+    aria-label="Songs in this playlist; drop music files here to add them"
+    class:over={dropping}
+    ondragover={(e) => { if (hasFiles(e)) { e.preventDefault(); dropping = true } }}
+    ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) dropping = false }}
+    ondrop={onDrop}
+  >
     <input type="text" placeholder="Playlist name" bind:value={editing.name} class="name" aria-label="Playlist name" />
     <h2>In this playlist ({editing.songs.length})</h2>
     {#if !editing.songs.length}
-      <p class="muted">Tick songs below to add them.</p>
+      <p class="muted">Tick songs below, or drop music files here.</p>
     {:else}
-      <ol class="list order">
-        {#each editing.songs as f, i (f + i)}
-          <li draggable="true" ondragstart={() => (dragFrom = i)} ondragover={(e) => e.preventDefault()} ondrop={() => drop(i)}>
-            <span class="muted num">{i + 1}</span>
-            <span class="grow ellipsis">{label(f)}</span>
-            <button class="small icon" onclick={() => move(i, -1)} disabled={i === 0} aria-label="Move up">↑</button>
-            <button class="small icon" onclick={() => move(i, 1)} disabled={i === editing.songs.length - 1} aria-label="Move down">↓</button>
-            <button class="small icon danger" onclick={() => editing.songs.splice(i, 1)} aria-label="Remove">✕</button>
-          </li>
-        {/each}
-      </ol>
+      <SortableList bind:items={editing.songs} label="song">
+        {#snippet row(f, i)}
+          <span class="muted num">{i + 1}</span>
+          <span class="grow ellipsis">{label(f)}</span>
+          <button class="small icon danger" onclick={() => { editing.songs.splice(i, 1); unsaved = true }} aria-label={`Remove ${label(f)}`}>✕</button>
+        {/snippet}
+      </SortableList>
+    {/if}
+    <div class="row">
+      <button class="small" onclick={() => picker.click()}>＋ Upload into this playlist</button>
+      <span class="muted small">or drop files here</span>
+      <input bind:this={picker} type="file" multiple accept={ACCEPT} hidden onchange={(e) => { uploader.add([...e.target.files]); e.target.value = '' }} />
+    </div>
+    <UploadList {uploader} />
+    {#if unsaved && editing.orig !== null && !uploader.busy}
+      <p class="muted small">Press Save to keep the changes to this playlist.</p>
     {/if}
   </section>
 
@@ -159,7 +179,7 @@
   </section>
 
   <div class="row actions">
-    <button class="primary grow" onclick={save} disabled={saving}>Save</button>
+    <button class="primary grow" onclick={save} disabled={saving || uploader.busy}>{uploader.busy ? 'Uploading…' : 'Save'}</button>
     {#if editing.orig !== null}<button class="danger" onclick={remove}>Delete</button>{/if}
   </div>
 {/if}
@@ -169,7 +189,7 @@
   .head h1 { margin: 0; }
   .item { color: inherit; text-decoration: none; }
   .name { width: 100%; }
-  .order li { cursor: grab; }
+  .over { border-color: var(--accent); background: var(--accent-soft); }
   .num { width: 1.6em; text-align: right; }
   .actions { position: sticky; bottom: calc(70px + env(safe-area-inset-bottom)); }
 </style>

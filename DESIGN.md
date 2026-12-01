@@ -495,13 +495,21 @@ Global settings that affect all schedules:
 
 ### 6.5 Location and clock
 
-- Location (lat/lon) is required for solar triggers. Phase 2 has manual
-  lat/lon plus a time-zone picker (with "use this phone's time zone"); the
-  city search below is still to do.
+- Location (lat/lon) is required for solar triggers. *Implemented:* the
+  city search below, plus manual lat/lon and a time-zone picker (with
+  "use this phone's time zone").
 - Set via **city search**
   against a bundled GeoNames `cities15000` extract (~2 MB, embedded), with
   manual lat/lon as fallback. Browser geolocation is not available over plain
   HTTP.
+  *Implemented:* `GET /api/system/cities?q=` searches the embedded GeoNames
+  list (34,255 towns over 15,000 people; 905 KB gzipped, loaded on first
+  search). It ignores accents ("zurich" finds Zürich) and ranks exact names,
+  then names starting with the query, then word matches, larger towns first;
+  "Springfield, IL" narrows by state or country code. Picking a result fills
+  in latitude, longitude and time zone. The data is rebuilt with
+  `tools/geonames-cities.py`; the GeoNames credit (CC BY 4.0) is shown under
+  the results and in the README.
 - Timezone defaults from the chosen city, editable.
 - The **DS3231 RTC** keeps time across power loss without network. NTP
   corrects it whenever online.
@@ -547,8 +555,13 @@ Global settings that affect all schedules:
 
 ### 7.4 Playlists
 
-- Create / rename / delete; add songs via checkboxes; drag to reorder
-  (desktop), with ↑/↓ buttons for touch screens.
+- Create / rename / delete; add songs via checkboxes; drag to reorder by a
+  ⠿ handle. The handle uses pointer events, so it works on phones as well
+  as with a mouse; rows slide aside, the page scrolls near the screen
+  edge, and the arrow keys move a focused handle.
+- **Upload straight into a playlist:** drop audio files on the playlist
+  (or use "Upload into this playlist" on a phone). Each file is uploaded to
+  the library with progress and appended to the playlist; Save keeps it.
 - Stored as MPD stored playlists (m3u in `/data/playlists`) — portable and
   inspectable.
 
@@ -1120,6 +1133,7 @@ DESIGN.md
 | 2026-11-30 | Phase 4: own INA226 driver over i2c-dev (no periph dependency); monitor `auto` by default; voltage floor latches until 13.2 V resting; Conserve applies to shows starting after it begins. Untested against real hardware until the INA226 and DS18B20 are wired |
 | 2026-11-30 | Phase 5: MPD outputs via an included file written by `musicboxd` (no root); DAC overlay via a polkit-started root oneshot unit instead of sudo (incompatible with `NoNewPrivileges`); Bluetooth radio off until used; amp only for the DAC output |
 | 2026-12-01 | Optional PIN: bcrypt + hashed long-lived session cookies, device-wide backoff; reset by creating a file on the boot partition (path unit → root helper → marker) |
+| 2026-12-01 | City search from embedded GeoNames cities15000 (CC BY 4.0, credited in UI and README) |
 | 2026-11-29 | Battery is ABKpower 12 V 20 Ah (~205 Wh usable, 20 A BMS, no data port, no low-temp charge cutoff listed); no freezing expected, so no cold-charge hardware; INA226 shunt (see 11-30 entry); re-anchor voltage defaults to 14.0 V until the controller's values are known |
 
 ## 16. Open questions

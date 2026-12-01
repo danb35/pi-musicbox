@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/auth"
+	"forgejo.familybrown.org/dan/pi-musicbox/internal/geo"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/mpd"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/scheduler"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/store"
@@ -121,6 +122,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /api/system", s.system)
 	m.HandleFunc("PUT /api/system", s.updateSystem)
 	m.HandleFunc("PUT /api/system/hostname", s.setHostname)
+	m.HandleFunc("GET /api/system/cities", s.cities)
 
 	m.HandleFunc("GET /api/power", s.powerStatus)
 	m.HandleFunc("GET /api/power/settings", s.powerSettings)
@@ -358,4 +360,10 @@ func (s *Server) updateSystem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.system(w, r)
+}
+
+// cities searches towns for the location setting (§6.5).
+func (s *Server) cities(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query().Get("q")
+	writeJSON(w, http.StatusOK, map[string]any{"results": geo.Search(q, 10), "attribution": geo.Attribution})
 }
