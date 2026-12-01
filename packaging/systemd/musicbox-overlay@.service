@@ -1,0 +1,9 @@
+[Unit]
+Description=Turn the read-only root %i for the next boot (DESIGN.md §11)
+
+# Started by musicboxd (allowed by polkit) from Settings → Protect the SD
+# card. raspi-config may install overlayroot and rebuild the initramfs.
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/musicbox-helper overlay %i
+TimeoutStartSec=15min

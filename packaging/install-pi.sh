@@ -89,6 +89,7 @@ step "musicboxd"
 install -m 0755 "$here/bin/musicboxd" "$here/bin/musicbox-schedule" "$here/bin/musicbox-helper" /usr/bin/
 install -m 0644 "$here/packaging/systemd/musicbox-dac@.service" /etc/systemd/system/
 install -m 0644 "$here/packaging/systemd/musicbox-pin-reset.path" "$here/packaging/systemd/musicbox-pin-reset.service" /etc/systemd/system/
+install -m 0644 "$here/packaging/systemd/musicbox-overlay@.service" /etc/systemd/system/
 install -d -m 0755 /etc/musicbox
 [ -e /etc/musicbox/schedules.json ] ||
 	install -m 0644 "$here/schedules.example.json" /etc/musicbox/schedules.json

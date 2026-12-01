@@ -69,6 +69,9 @@ func (s *Server) wifiScan(w http.ResponseWriter, r *http.Request) {
 // wifiConnect starts joining a network and returns 202 at once: the
 // phone that asked is about to lose its connection (§8.2 step 5).
 func (s *Server) wifiConnect(w http.ResponseWriter, r *http.Request) {
+	if s.roBlocked(w) {
+		return
+	}
 	if s.noNetwork(w) {
 		return
 	}
@@ -94,6 +97,9 @@ func (s *Server) wifiConnect(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) wifiForget(w http.ResponseWriter, r *http.Request) {
+	if s.roBlocked(w) {
+		return
+	}
 	if s.noNetwork(w) {
 		return
 	}
@@ -135,6 +141,9 @@ func (s *Server) wifiHotspotStart(w http.ResponseWriter, r *http.Request) {
 
 // setHostname renames the device; it becomes <name>.local (§8.4).
 func (s *Server) setHostname(w http.ResponseWriter, r *http.Request) {
+	if s.roBlocked(w) {
+		return
+	}
 	var b struct {
 		Hostname string `json:"hostname"`
 	}

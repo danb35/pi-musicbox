@@ -20,6 +20,9 @@ polkit.addRule(function (action, subject) {
 		if (/^musicbox-dac@[a-z0-9-]+\.service$/.test(unit) && verb === "start") {
 			return polkit.Result.YES;
 		}
+		if (/^musicbox-overlay@(on|off)\.service$/.test(unit) && verb === "start") {
+			return polkit.Result.YES;
+		}
 		return polkit.Result.NOT_HANDLED;
 	}
 	// Reboot after changing the DAC.

@@ -3,6 +3,7 @@
 // which polkit lets the musicbox user start (DESIGN.md §5.3, §12).
 //
 //	musicbox-helper set-dac <overlay>   set the I2S DAC overlay in config.txt
+//	musicbox-helper overlay on|off      read-only root at next boot (§11)
 //	musicbox-helper reset-pin           turn the PIN off (§8.3), from
 //	                                    musicbox-pin-reset.path
 //
@@ -13,10 +14,14 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"os/user"
+	"slices"
 	"strconv"
+	"strings"
 
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/outputs"
+	"forgejo.familybrown.org/dan/pi-musicbox/internal/system"
 )
 
 const (
@@ -31,8 +36,10 @@ func main() {
 		err = setDAC(os.Args[2])
 	case len(os.Args) == 2 && os.Args[1] == "reset-pin":
 		err = resetPIN()
+	case len(os.Args) == 3 && os.Args[1] == "overlay" && (os.Args[2] == "on" || os.Args[2] == "off"):
+		err = overlay(os.Args[2] == "on")
 	default:
-		fmt.Fprintln(os.Stderr, "usage: musicbox-helper set-dac <overlay> | reset-pin")
+		fmt.Fprintln(os.Stderr, "usage: musicbox-helper set-dac <overlay> | reset-pin | overlay on|off")
 		os.Exit(2)
 	}
 	if err != nil {
@@ -98,4 +105,63 @@ func resetPIN() error {
 	}
 	fmt.Println("PIN reset requested")
 	return nil
+}
+
+// overlay turns raspi-config's overlay file system on or off for the next
+// boot. raspi-config does the work (cmdline.txt, the overlayroot package,
+// the initramfs); "0" means enable in its non-interactive convention.
+// It writes plain overlayroot=tmpfs, which overlays /data too, so the
+// option is switched to root-only afterwards, and back to the plain form
+// it knows how to remove before turning off (issue #35).
+func overlay(on bool) error {
+	arg := "1"
+	if on {
+		arg = "0"
+	} else if err := setOverlayOption(false); err != nil {
+		return err
+	}
+	cmd := exec.Command("raspi-config", "nonint", "do_overlayfs", arg)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("raspi-config do_overlayfs %s: %w", arg, err)
+	}
+	if on {
+		return setOverlayOption(true)
+	}
+	return nil
+}
+
+const cmdlineTxt = "/boot/firmware/cmdline.txt"
+
+func setOverlayOption(rootOnly bool) error {
+	b, err := os.ReadFile(cmdlineTxt)
+	if err != nil {
+		return err
+	}
+	out := system.SetOverlayOption(string(b), rootOnly)
+	if out == string(b) {
+		return nil
+	}
+	// While read-only, the boot partition may be mounted read-only too.
+	if bootReadOnly() {
+		if err := exec.Command("mount", "-o", "remount,rw", "/boot/firmware").Run(); err != nil {
+			return fmt.Errorf("remounting /boot/firmware read-write: %w", err)
+		}
+		defer exec.Command("mount", "-o", "remount,ro", "/boot/firmware").Run()
+	}
+	return outputs.WriteFileAtomic(cmdlineTxt, []byte(out), 0o755)
+}
+
+func bootReadOnly() bool {
+	b, err := os.ReadFile("/proc/mounts")
+	if err != nil {
+		return false
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		f := strings.Fields(l)
+		if len(f) >= 4 && f[1] == "/boot/firmware" {
+			return slices.Contains(strings.Split(f[3], ","), "ro")
+		}
+	}
+	return false
 }

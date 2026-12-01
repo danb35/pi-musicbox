@@ -227,6 +227,19 @@ func main() {
 			return nil
 		}}
 	srv.Reboot = func() error { return exec.Command("systemctl", "reboot").Run() }
+	srv.ReadOnly = &api.ReadOnly{Now: system.ReadOnlyNow, Next: system.ReadOnlyNext, DataSeparate: system.DataSeparate,
+		Set: func(ctx context.Context, on bool) error {
+			unit := "musicbox-overlay@off.service"
+			if on {
+				unit = "musicbox-overlay@on.service"
+			}
+			// Root helper unit, allowed for musicbox by polkit.
+			out, err := exec.CommandContext(ctx, "systemctl", "start", unit).CombinedOutput()
+			if err != nil {
+				return fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
+			}
+			return nil
+		}}
 	go omgr.Run(ctx)
 
 	// Optional PIN (§8.3). A marker from musicbox-helper reset-pin (a file

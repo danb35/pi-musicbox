@@ -1028,6 +1028,29 @@ charging", "hot" above 50 °C) on the Battery page and Home.
   format), if it exists.
 - **Optional read-only root** via raspi-config's overlay FS; all writes then
   go to `/data`. Updates require temporarily disabling the overlay.
+  *Implemented (Phase 6):*
+  - **Switch:** Settings → "Protect the SD card" runs `raspi-config nonint
+    do_overlayfs` through the root helper (`musicbox-overlay@on|off.service`,
+    polkit), for the next boot, with a Reboot button.
+  - **Only with a separate `/data`:** it can only be turned on when `/data`
+    is its own partition. On a card installed with `install-pi.sh`, `/data`
+    sits on the root partition, and read-only mode would silently lose
+    music, schedules and settings at every reboot, so the switch refuses and
+    says why. The prebuilt image (Phase 7) must give `/data` its own
+    partition.
+  - **Root only:** raspi-config writes `overlayroot=tmpfs`, which overlays
+    every filesystem below `/`, `/data` included, so writes there would
+    vanish at reboot too (issue #35). The helper switches it to
+    `overlayroot=tmpfs:recurse=0` (root only) after raspi-config turns it on,
+    and back to the plain form, which raspi-config can remove, before turning
+    it off.
+  - **Blocked while read-only:** changes that live outside `/data`: joining
+    or forgetting Wi-Fi (`/etc/netplan`), renaming (`/etc/hostname`),
+    pairing or forgetting speakers (`/var/lib/bluetooth`) and the DAC
+    (`config.txt`). The API refuses them with 409 and an explanation,
+    rather than letting them vanish at the next reboot. Hotspot settings
+    still work: they're in the database and the profile is rebuilt at
+    startup.
 - Optional: auto-mount a USB stick read-only as an extra music source.
 - Uploads check free space first and reject files over a sane limit (e.g.
   500 MB).
@@ -1155,6 +1178,7 @@ DESIGN.md
 | 2026-11-30 | Phase 5: MPD outputs via an included file written by `musicboxd` (no root); DAC overlay via a polkit-started root oneshot unit instead of sudo (incompatible with `NoNewPrivileges`); Bluetooth radio off until used; amp only for the DAC output |
 | 2026-12-01 | Optional PIN: bcrypt + hashed long-lived session cookies, device-wide backoff; reset by creating a file on the boot partition (path unit → root helper → marker) |
 | 2026-12-01 | City search from embedded GeoNames cities15000 (CC BY 4.0, credited in UI and README) |
+| 2026-12-01 | Read-only root switch only with a separate /data partition (prebuilt image); system changes refused while read-only rather than silently lost |
 | 2026-11-29 | Battery is ABKpower 12 V 20 Ah (~205 Wh usable, 20 A BMS, no data port, no low-temp charge cutoff listed); no freezing expected, so no cold-charge hardware; INA226 shunt (see 11-30 entry); re-anchor voltage defaults to 14.0 V until the controller's values are known |
 
 ## 16. Open questions
