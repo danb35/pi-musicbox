@@ -118,3 +118,56 @@ func TestHostname(t *testing.T) {
 		t.Errorf("system hostname %q", sys.Hostname)
 	}
 }
+
+func TestReadOnlyBlocksSystemChanges(t *testing.T) {
+	e := newEnv(t)
+	n := &fakeNet{hotspot: netwatch.HotspotConfig{SSID: "MusicBox-5978", PSK: "musicbox"}}
+	e.srv.Net = n
+	e.srv.Outputs = &fakeOutputs{def: "dac"}
+	e.srv.BT = &fakeBluetooth{}
+	ro, next := true, true
+	sep := true
+	e.srv.ReadOnly = &ReadOnly{Now: func() bool { return ro }, Next: func() bool { return next },
+		DataSeparate: func() bool { return sep },
+		Set:          func(_ context.Context, on bool) error { next = on; return nil }}
+	e.srv.SetHostname = func(context.Context, string) error { return nil }
+	for _, c := range []struct {
+		method, path string
+		body         any
+	}{
+		{"POST", "/api/wifi/connect", map[string]string{"ssid": "Cafe", "psk": "longenough"}},
+		{"DELETE", "/api/wifi/known/Home", nil},
+		{"PUT", "/api/system/hostname", map[string]string{"hostname": "yard"}},
+		{"POST", "/api/bluetooth/AA:BB:CC:DD:EE:FF/pair", nil},
+		{"DELETE", "/api/bluetooth/AA:BB:CC:DD:EE:FF", nil},
+	} {
+		var body map[string]any
+		if code := e.do(c.method, c.path, c.body, &body); code != 409 || body["read_only"] != true {
+			t.Errorf("%s %s: %d %v", c.method, c.path, code, body)
+		}
+	}
+	if len(n.joined) != 0 || len(n.forgot) != 0 {
+		t.Error("a blocked change went through")
+	}
+	// Things kept in /data still work.
+	if code := e.do("POST", "/api/schedules", evening("Evening", 17), nil); code != 201 {
+		t.Errorf("schedule in read-only mode: %d", code)
+	}
+	if code := e.do("PUT", "/api/wifi/hotspot", map[string]string{"ssid": "Yard", "psk": "12345678"}, nil); code != 200 {
+		t.Errorf("hotspot settings live in the database: %d", code)
+	}
+	var sys systemJSON
+	e.do("PUT", "/api/system/readonly", map[string]bool{"enabled": false}, &sys.ReadOnly)
+	if sys.ReadOnly == nil || !sys.ReadOnly.Now || sys.ReadOnly.Next {
+		t.Errorf("switch off for next boot: %+v", sys.ReadOnly)
+	}
+	// Without a separate /data, it won't turn on.
+	sep = false
+	if code := e.do("PUT", "/api/system/readonly", map[string]bool{"enabled": true}, nil); code != 409 || next {
+		t.Errorf("enabled without a /data partition: %d next=%v", code, next)
+	}
+	ro = false
+	if code := e.do("PUT", "/api/system/hostname", map[string]string{"hostname": "yard"}, nil); code != 200 {
+		t.Errorf("after read-only ends: %d", code)
+	}
+}

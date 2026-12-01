@@ -78,6 +78,8 @@ type Server struct {
 	// Auth is the optional PIN (§8.3); nil disables it entirely.
 	Auth *auth.Auth
 
+	// ReadOnly is the read-only root switch (§11); nil if unavailable.
+	ReadOnly *ReadOnly
 	// AmpFault reports the amp's FAULTZ line (§9.2); nil if not wired.
 	AmpFault func() bool
 	// OnPlayer is called on every MPD player change (the LED follows it).
@@ -126,6 +128,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /api/system", s.system)
 	m.HandleFunc("PUT /api/system", s.updateSystem)
 	m.HandleFunc("PUT /api/system/hostname", s.setHostname)
+	m.HandleFunc("PUT /api/system/readonly", s.setReadOnly)
 
 	m.HandleFunc("GET /api/power", s.powerStatus)
 	m.HandleFunc("GET /api/power/settings", s.powerSettings)
@@ -325,6 +328,7 @@ type systemJSON struct {
 	Time     time.Time          `json:"time"`
 	Timezone string             `json:"timezone"`
 	Hostname string             `json:"hostname,omitempty"`
+	ReadOnly *readOnlyJSON      `json:"read_only,omitempty"`
 }
 
 func (s *Server) hostname() string {
@@ -341,7 +345,7 @@ func (s *Server) system(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := s.Control.Config()
-	writeJSON(w, http.StatusOK, systemJSON{Settings: set, Time: s.now().In(cfg.Location.TZ), Timezone: cfg.Location.TZ.String(), Hostname: s.hostname()})
+	writeJSON(w, http.StatusOK, systemJSON{Settings: set, Time: s.now().In(cfg.Location.TZ), Timezone: cfg.Location.TZ.String(), Hostname: s.hostname(), ReadOnly: s.readOnlyState()})
 }
 
 func (s *Server) updateSystem(w http.ResponseWriter, r *http.Request) {

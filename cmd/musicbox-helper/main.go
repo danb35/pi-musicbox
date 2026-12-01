@@ -3,6 +3,7 @@
 // which polkit lets the musicbox user start (DESIGN.md §5.3, §12).
 //
 //	musicbox-helper set-dac <overlay>   set the I2S DAC overlay in config.txt
+//	musicbox-helper overlay on|off      read-only root at next boot (§11)
 //	musicbox-helper reset-pin           turn the PIN off (§8.3), from
 //	                                    musicbox-pin-reset.path
 //
@@ -13,6 +14,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"os/user"
 	"strconv"
 
@@ -31,8 +33,10 @@ func main() {
 		err = setDAC(os.Args[2])
 	case len(os.Args) == 2 && os.Args[1] == "reset-pin":
 		err = resetPIN()
+	case len(os.Args) == 3 && os.Args[1] == "overlay" && (os.Args[2] == "on" || os.Args[2] == "off"):
+		err = overlay(os.Args[2] == "on")
 	default:
-		fmt.Fprintln(os.Stderr, "usage: musicbox-helper set-dac <overlay> | reset-pin")
+		fmt.Fprintln(os.Stderr, "usage: musicbox-helper set-dac <overlay> | reset-pin | overlay on|off")
 		os.Exit(2)
 	}
 	if err != nil {
@@ -97,5 +101,21 @@ func resetPIN() error {
 		os.Chown(resetMarker, uid, gid)
 	}
 	fmt.Println("PIN reset requested")
+	return nil
+}
+
+// overlay turns raspi-config's overlay file system on or off for the next
+// boot. raspi-config does the work (cmdline.txt, the overlayroot package,
+// the initramfs); "0" means enable in its non-interactive convention.
+func overlay(on bool) error {
+	arg := "1"
+	if on {
+		arg = "0"
+	}
+	cmd := exec.Command("raspi-config", "nonint", "do_overlayfs", arg)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("raspi-config do_overlayfs %s: %w", arg, err)
+	}
 	return nil
 }

@@ -139,6 +139,9 @@ func (s *Server) testOutput(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) setDAC(w http.ResponseWriter, r *http.Request) {
+	if s.roBlocked(w) {
+		return
+	}
 	if s.DAC == nil {
 		httpError(w, http.StatusNotImplemented, "the DAC can't be changed on this device")
 		return
@@ -245,6 +248,9 @@ func (s *Server) btScan(w http.ResponseWriter, r *http.Request) {
 
 // btPair pairs, trusts and connects a speaker, then adds it as an output.
 func (s *Server) btPair(w http.ResponseWriter, r *http.Request) {
+	if s.roBlocked(w) {
+		return
+	}
 	if s.noBT(w) {
 		return
 	}
@@ -281,6 +287,9 @@ func (s *Server) btConnect(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) btRemove(w http.ResponseWriter, r *http.Request) {
+	if s.roBlocked(w) {
+		return
+	}
 	if s.noBT(w) {
 		return
 	}

@@ -5,6 +5,7 @@
   import WifiSettings from './WifiSettings.svelte'
   import SpeakerSettings from './SpeakerSettings.svelte'
   import PinSettings from './PinSettings.svelte'
+  import ReadOnlySettings from './ReadOnlySettings.svelte'
 
   let sys = $state(null)
   let form = $state(null)
@@ -146,6 +147,8 @@
   <button class="primary wide" onclick={save} disabled={saving}>Save settings</button>
 
   <PinSettings />
+
+  <ReadOnlySettings />
 {:else if !error}
   <p class="empty">Loading…</p>
 {/if}
