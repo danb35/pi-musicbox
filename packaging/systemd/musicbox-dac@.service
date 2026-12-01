@@ -1,6 +1,6 @@
 [Unit]
 Description=Set the I2S DAC overlay to %i (reboot to apply)
-Documentation=https://forgejo.familybrown.org/dan/pi-musicbox
+Documentation=https://github.com/danb35/pi-musicbox
 
 # Started by musicboxd (allowed by polkit) when the DAC is changed in the
 # UI. The helper accepts only whitelisted overlay names and changes only

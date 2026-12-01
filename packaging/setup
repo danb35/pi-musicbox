@@ -1,0 +1,76 @@
+#!/bin/sh
+# One-time and upgrade setup for pi-musicbox, run by the package's postinst
+# (installed as /usr/lib/musicbox/setup). Idempotent. Works both on a
+# running Pi and inside an image build chroot (no running systemd).
+set -eu
+
+share=/usr/share/musicbox
+live=; [ -d /run/systemd/system ] && live=1
+
+# --- User and groups -------------------------------------------------------
+id musicbox >/dev/null 2>&1 ||
+	useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin musicbox
+for g in audio gpio i2c netdev; do
+	getent group "$g" >/dev/null && usermod -a -G "$g" musicbox
+done
+# Caddy reaches musicboxd's socket through the musicbox group.
+getent passwd caddy >/dev/null && usermod -a -G musicbox caddy
+
+# --- Data (its own partition on the prebuilt image, §11) --------------------
+install -d -m 0755 /data
+install -d -o musicbox -g audio -m 2775 /data/music
+install -d -o musicbox -g musicbox -m 0750 /data/musicbox
+install -d -o mpd -g audio -m 2775 /data/playlists
+install -d -o mpd -g audio -m 0755 /data/mpd
+# Generated MPD outputs and the test sound: written by musicboxd, read by MPD.
+install -d -o musicbox -g audio -m 2750 /data/musicbox-mpd
+
+# --- config.txt: DAC, RTC, pins (§3.2) ---------------------------------------
+CONFIG=/boot/firmware/config.txt
+if [ -f "$CONFIG" ]; then
+	begin='# >>> musicbox >>>'
+	end='# <<< musicbox <<<'
+	cp -n "$CONFIG" "$CONFIG.pre-musicbox" 2>/dev/null || true
+	tmp=$(mktemp)
+	awk -v b="$begin" -v e="$end" '$0==b{skip=1} !skip{print} $0==e{skip=0}' "$CONFIG" >"$tmp"
+	# Keep the DAC chosen in the UI (musicbox-helper records it).
+	dac=hifiberry-dac
+	[ -r /etc/musicbox/dac ] && dac=$(cat /etc/musicbox/dac)
+	case "$dac" in
+	hifiberry-dac | hifiberry-dacplus | iqaudio-dacplus | allo-boss-dac-pcm512x-audio | justboom-dac) dacline="dtoverlay=$dac" ;;
+	none) dacline="# no I2S DAC (musicbox)" ;;
+	*) dacline="dtoverlay=hifiberry-dac" ;;
+	esac
+	{ echo "$begin"; sed "s|^dtoverlay=hifiberry-dac\$|$dacline|" "$share/config.txt.musicbox"; echo "$end"; } >>"$tmp"
+	if cmp -s "$tmp" "$CONFIG"; then
+		rm "$tmp"
+	else
+		cat "$tmp" >"$CONFIG" && rm "$tmp"
+		echo "musicbox: config.txt updated (backup: $CONFIG.pre-musicbox); reboot to apply." >&2
+	fi
+fi
+
+# --- Name resolution without a pinned /etc/hosts entry (§8.4) ---------------
+if ! grep -q '^hosts:.*myhostname' /etc/nsswitch.conf; then
+	sed -i 's/^hosts:\([[:space:]]*\)files/hosts:\1files myhostname/' /etc/nsswitch.conf
+fi
+sed -i '/^127\.0\.1\.1[[:space:]]/d' /etc/hosts
+
+# --- Services ----------------------------------------------------------------
+enable() { systemctl enable "$@" >/dev/null 2>&1 || true; }
+enable mpd.socket musicboxd.service musicbox-rtc-save.timer musicbox-pin-reset.path bluealsa.service caddy.service
+
+if [ "$live" ]; then
+	systemctl daemon-reload
+	udevadm control --reload || true
+	udevadm trigger --subsystem-match=misc --sysname-match=rfkill 2>/dev/null || true
+	modprobe i2c-dev 2>/dev/null || true
+	systemctl start musicbox-pin-reset.path bluealsa.service 2>/dev/null || true
+	# Restarting mpd.socket while mpd.service runs is refused, leaving MPD
+	# without socket activation (#8): stop both, then start them.
+	systemctl stop mpd.service mpd.socket
+	systemctl start mpd.socket mpd.service
+	systemctl restart musicboxd.service
+	systemctl restart caddy.service
+fi
+exit 0

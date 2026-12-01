@@ -1,6 +1,6 @@
 [Unit]
 Description=Music box scheduler
-Documentation=https://forgejo.familybrown.org/dan/pi-musicbox
+Documentation=https://github.com/danb35/pi-musicbox
 After=mpd.socket mpd.service time-sync.target musicbox-rtc.service
 Wants=mpd.socket
 

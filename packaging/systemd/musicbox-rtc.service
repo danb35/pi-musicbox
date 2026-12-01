@@ -1,6 +1,6 @@
 [Unit]
 Description=Set the system clock from the DS3231 RTC
-Documentation=https://forgejo.familybrown.org/dan/pi-musicbox
+Documentation=https://github.com/danb35/pi-musicbox
 # Started by 90-musicbox-rtc.rules when /dev/rtc0 appears.
 DefaultDependencies=no
 Before=time-sync.target shutdown.target

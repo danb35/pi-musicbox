@@ -1,5 +1,5 @@
 # pi-musicbox: static UI + reverse proxy to musicboxd (DESIGN.md §4).
-# Installed as /etc/caddy/Caddyfile.
+# Installed as /etc/musicbox/Caddyfile; a drop-in points caddy.service at it.
 # Targets Caddy 2.6 (Debian 13). The admin API stays on (localhost only):
 # Debian's caddy.service uses it for `systemctl reload caddy`.
 {
