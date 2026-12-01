@@ -1,0 +1,81 @@
+#!/bin/sh
+# First boot of the prebuilt image: grow the root partition to a fixed size
+# and give the rest of the card to /data as partition 3, so read-only mode
+# can protect the system while music, schedules and settings stay writable
+# (DESIGN.md §11). Runs before MPD and musicboxd; whatever the package put in
+# /data is copied onto the new partition. If anything doesn't fit the
+# expected layout it leaves /data on the root partition, which still works
+# (read-only mode just stays unavailable).
+set -eu
+
+say() { echo "musicbox-data-partition: $*"; }
+
+if mountpoint -q /data; then
+	say "/data is already its own filesystem"
+	exit 0
+fi
+
+rootpart=$(findmnt -no SOURCE /)
+rootname=$(basename "$rootpart")
+diskname=$(lsblk -no PKNAME "$rootpart")
+disk=/dev/$diskname
+if [ "$(cat "/sys/class/block/$rootname/partition")" != 2 ]; then
+	say "root isn't partition 2 of $disk; leaving /data on root"
+	exit 0
+fi
+case $diskname in
+*[0-9]) p3=${disk}p3 ;;
+*) p3=${disk}3 ;;
+esac
+
+GiB=2097152    # in 512-byte sectors
+align=16384    # 8 MiB
+total=$(cat "/sys/block/$diskname/size")
+mbrmax=4294967296 # an MBR partition can't end past 2 TiB
+[ "$total" -le "$mbrmax" ] || total=$mbrmax
+start2=$(cat "/sys/class/block/$rootname/start")
+size2=$(cat "/sys/class/block/$rootname/size")
+
+if [ ! -b "$p3" ]; then
+	# Root: 6 GiB on 16 GB cards and up, 4 GiB below that; never smaller
+	# than it is. /data gets the rest, and needs at least 1 GiB.
+	want=$((4 * GiB))
+	[ "$total" -lt $((14 * GiB)) ] || want=$((6 * GiB))
+	[ "$want" -ge "$size2" ] || want=$size2
+	start3=$(((start2 + want + align - 1) / align * align))
+	size3=$(((total - start3) / align * align))
+	if [ "$size3" -lt "$GiB" ]; then
+		say "the card is too small for a separate /data; leaving it on root"
+		exit 0
+	fi
+
+	say "root partition: $((want / 2048)) MiB; /data: $((size3 / 2048)) MiB"
+	if [ "$want" -gt "$size2" ]; then
+		echo "$start2,$want" | sfdisk -q --force --no-reread --no-tell-kernel -N 2 "$disk"
+		partx -u -n 2 "$disk"
+		resize2fs "$rootpart"
+	fi
+	echo "$start3,$size3,83" | sfdisk -q --force --no-reread --no-tell-kernel --append "$disk"
+	partx -a -n 3 "$disk"
+	udevadm settle
+fi
+
+if [ -z "$(blkid -o value -s TYPE "$p3" || true)" ]; then
+	say "formatting $p3"
+	mkfs.ext4 -q -L musicdata "$p3"
+fi
+
+tmp=/run/musicbox-newdata
+mkdir -p "$tmp"
+mount "$p3" "$tmp"
+cp -a /data/. "$tmp/"
+umount "$tmp"
+rmdir "$tmp"
+
+uuid=$(blkid -o value -s UUID "$p3")
+if ! awk '$2 == "/data" { found = 1 } END { exit !found }' /etc/fstab; then
+	echo "UUID=$uuid  /data  ext4  defaults,noatime,nofail  0  2" >>/etc/fstab
+fi
+find /data -mindepth 1 -delete
+mount /data
+say "/data is now $p3"

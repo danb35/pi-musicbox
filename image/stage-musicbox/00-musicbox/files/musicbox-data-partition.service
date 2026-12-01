@@ -1,0 +1,17 @@
+[Unit]
+Description=Give /data its own partition (first boot of the musicbox image)
+Documentation=https://github.com/danb35/pi-musicbox
+DefaultDependencies=no
+ConditionFirstBoot=yes
+After=local-fs.target systemd-growfs-root.service rpi-resize.service
+Before=sysinit.target mpd.service mpd.socket musicboxd.service
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/musicbox/musicbox-data-partition
+TimeoutSec=10min
+
+[Install]
+WantedBy=sysinit.target

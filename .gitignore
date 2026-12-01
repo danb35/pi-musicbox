@@ -1,3 +1,5 @@
 dist/
 web/node_modules/
 web/dist/
+image/work/
+.DS_Store
