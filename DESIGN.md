@@ -583,7 +583,10 @@ Global settings that affect all schedules:
   edge, and the arrow keys move a focused handle.
 - **Upload straight into a playlist:** drop audio files on the playlist
   (or use "Upload into this playlist" on a phone). Each file is uploaded to
-  the library with progress and appended to the playlist; Save keeps it.
+  the library with progress and appended to the playlist. For an existing
+  playlist each file is saved into it as soon as it's uploaded, so leaving
+  without pressing Save doesn't lose it (issue #38). A new playlist still
+  needs Save, since it doesn't exist until it's named.
 - Stored as MPD stored playlists (m3u in `/data/playlists`) — portable and
   inspectable.
 

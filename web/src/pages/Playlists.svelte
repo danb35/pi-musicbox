@@ -27,11 +27,31 @@
   let picker = $state()
 
   // Files dropped or picked here are uploaded and appended to this playlist.
+  // For an existing playlist each one is saved into it as soon as it's
+  // uploaded, so nothing is lost if Save isn't pressed (issue #38); a new
+  // playlist doesn't exist until it's named and saved.
+  let appending = Promise.resolve()
   const uploader = createUploader((file) => {
-    if (editing && !editing.songs.includes(file)) editing.songs.push(file)
-    unsaved = true
+    if (!editing) return
+    if (!editing.songs.includes(file)) editing.songs.push(file)
+    if (editing.orig === null) unsaved = true
+    else {
+      const name = editing.orig
+      appending = appending
+        .then(() => appendToPlaylist(name, file))
+        .catch((e) => (error = `Uploaded ${file}, but couldn't add it to “${name}”: ${e.message}`))
+    }
     api.get('/library').then((l) => (library = l.songs)).catch(() => {})
   })
+
+  // Adds file to the end of the stored playlist, leaving any other unsaved
+  // edits on this page for Save.
+  async function appendToPlaylist(name, file) {
+    const pl = (await api.get('/playlists')).find((x) => x.name === name)
+    if (!pl) throw new Error('the playlist no longer exists')
+    if (pl.songs.includes(file)) return
+    await api.put('/playlists/' + enc(name), { name, songs: [...pl.songs, file] })
+  }
   function onDrop(e) {
     if (!hasFiles(e)) return
     e.preventDefault()
@@ -75,6 +95,7 @@
     if (!editing.songs.length) { error = 'Add at least one song.'; return }
     saving = true
     try {
+      await appending // let uploads finish joining the playlist before a rename
       if (editing.orig === null) await api.post('/playlists', { name, songs: editing.songs })
       else await api.put('/playlists/' + enc(editing.orig), { name, songs: editing.songs })
       unsaved = false
@@ -150,7 +171,7 @@
     {/if}
     <div class="row">
       <button class="small" onclick={() => picker.click()}>＋ Upload into this playlist</button>
-      <span class="muted small">or drop files here</span>
+      <span class="muted small">or drop files here{editing.orig === null ? '' : '; they’re added as they upload'}</span>
       <input bind:this={picker} type="file" multiple accept={ACCEPT} hidden onchange={(e) => { uploader.add([...e.target.files]); e.target.value = '' }} />
     </div>
     <UploadList {uploader} />
