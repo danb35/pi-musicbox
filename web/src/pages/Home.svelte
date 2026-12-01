@@ -78,6 +78,7 @@
 </script>
 
 {#if error}<div class="banner error">{error}</div>{/if}
+{#if st?.amp_fault}<div class="banner error">The amplifier has shut itself down (overheating, overload or a short). Check the speakers and wiring; it recovers by itself once the fault clears.</div>{/if}
 {#if st?.player_error}<div class="banner error">The music player isn't responding. Shows can't play until it's back.</div>{/if}
 {#if st && !st.location_set}
   <div class="banner">Location isn't set, so sunrise and sunset schedules can't run. <a href="#/settings">Set it in Settings</a>.</div>
