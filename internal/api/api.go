@@ -78,6 +78,11 @@ type Server struct {
 	// Auth is the optional PIN (§8.3); nil disables it entirely.
 	Auth *auth.Auth
 
+	// AmpFault reports the amp's FAULTZ line (§9.2); nil if not wired.
+	AmpFault func() bool
+	// OnPlayer is called on every MPD player change (the LED follows it).
+	OnPlayer func()
+
 	bt btState
 
 	broker broker

@@ -591,6 +591,27 @@ Global settings that affect all schedules:
   hotspot (recovery path if Wi-Fi details change).
 - LED: solid = playing, slow blink = idle, fast blink = hotspot mode.
 
+*Implemented (Phase 6, `internal/panel`):*
+- **Short press** (< 1.5 s): stop if playing. If a show was stopped by
+  hand inside its window, resume the schedule. Otherwise play the next
+  show's playlist (or the first playlist) on the default output, at the
+  current volume (capped by `max_volume`).
+- **10 s hold:** recovery. The PIN is turned off (§8.3) and the setup
+  hotspot starts (§8.2); the LED flashes rapidly for 2 s to confirm.
+  Presses between 1.5 s and 10 s do nothing, so a long press doesn't
+  stop the music by mistake.
+- **Button input:** debounced 30 ms in the kernel, using the GPIO
+  character device's edge events.
+- **LED:** follows MPD's actual playing state. When idle it gives a short
+  80 ms blip every 3 s, rather than a 50 % blink, to save power.
+- **Amp FAULTZ** (GPIO23, open drain, internal pull-up): polled every 2 s.
+  When it's low, the status reports `amp_fault` and Home explains it.
+- **Pins:** each can be moved or turned off with a flag (`-button-gpio`,
+  `-led-gpio`, `-faultz-gpio`).
+- **Tested on the Pi** with pins driven by `pinctrl` (no hardware fitted):
+  the LED blips idle and is solid while playing, two presses played then
+  stopped, and FAULTZ low raised and then cleared the warning.
+
 ---
 
 ## 8. Networking

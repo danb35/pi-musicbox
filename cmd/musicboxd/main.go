@@ -19,6 +19,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 	_ "time/tzdata" // fallback if the system has no zoneinfo
@@ -29,6 +30,7 @@ import (
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/mpd"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/netwatch"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/outputs"
+	"forgejo.familybrown.org/dan/pi-musicbox/internal/panel"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/power"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/scheduler"
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/store"
@@ -44,6 +46,9 @@ func main() {
 	ampLine := flag.Int("amp-gpio", 17, "GPIO line driving the amp's SDZ (high = on); -1 for no amp switch")
 	ampLead := flag.Duration("amp-lead", power.DefaultLead, "amp on this long before playback starts")
 	ampHold := flag.Duration("amp-hold", power.DefaultHold, "amp stays on this long after playback stops")
+	buttonLine := flag.Int("button-gpio", 27, "GPIO line of the play/stop button (to GND); -1 for none")
+	ledLine := flag.Int("led-gpio", 22, "GPIO line of the status LED; -1 for none")
+	faultLine := flag.Int("faultz-gpio", 23, "GPIO line of the amp's FAULTZ output (open drain); -1 to ignore")
 	listen := flag.String("listen", "unix:/run/musicbox/api.sock", `API address: "unix:/path" or host:port`)
 	musicDir := flag.String("music-dir", "/data/music", "MPD's music directory (uploads go here)")
 	webDir := flag.String("web", "", "also serve the web UI from this directory (development; Caddy does it on the device)")
@@ -112,6 +117,7 @@ func main() {
 		Hostname:    system.Hostname,
 		SetHostname: func(ctx context.Context, name string) error { return system.SetHostname(ctx, name, nil) },
 	}
+	var netMgr *netwatch.Manager
 	if *wifiIface != "" {
 		nm := netwatch.NewNM(*wifiIface)
 		mgr := &netwatch.Manager{NM: nm, Log: log,
@@ -129,16 +135,11 @@ func main() {
 			log.Warn("preparing hotspot profile", "err", err)
 		}
 		srv.Net = mgr
+		netMgr = mgr
 		go mgr.Watcher.Run(ctx)
 		log.Info("managing Wi-Fi", "iface", *wifiIface, "hotspot", mgr.Hotspot(ctx).SSID)
 	}
 	r.OnState = func(scheduler.State) { srv.Notify() }
-	go client.Watch(ctx, log, func(sub string) {
-		if sub == "" || sub == "player" {
-			r.Wake()
-		}
-		srv.Notify()
-	}, "player", "mixer", "options", "stored_playlist", "database")
 
 	if amp != nil {
 		srv.AmpOn = amp.On
@@ -232,6 +233,92 @@ func main() {
 	// on the boot partition, or a button hold) turns it off.
 	srv.Auth = &auth.Auth{DB: db}
 	go watchPINReset(ctx, srv, log)
+
+	// Physical controls (§7.7) and the amp fault line (§9.2).
+	var playing atomic.Bool // MPD's real state, for the LED
+	srv.OnPlayer = func() {
+		p, err := client.Playing(context.Background())
+		playing.Store(err == nil && p)
+	}
+	var led *panel.LED
+	if *ledLine >= 0 {
+		if l, err := panel.OpenOutput(*ampChip, *ledLine, "musicboxd-led"); err != nil {
+			log.Warn("status LED", "err", err)
+		} else {
+			defer l.Close()
+			led = &panel.LED{Set: l.Set, Mode: func() panel.Mode {
+				switch {
+				case netMgr != nil && netMgr.Status().Mode == netwatch.ModeHotspot:
+					return panel.Hotspot
+				case playing.Load():
+					return panel.Playing
+				}
+				return panel.Idle
+			}}
+			go led.Run(ctx)
+		}
+	}
+	if *buttonLine >= 0 {
+		btn := &panel.Button{Log: log,
+			Toggle: func() { buttonToggle(ctx, r, client, omgr, log) },
+			Recover: func() {
+				if err := srv.Auth.Reset(context.Background()); err != nil {
+					log.Error("button: PIN reset", "err", err)
+				}
+				if netMgr != nil {
+					netMgr.StartHotspot()
+				}
+				if led != nil {
+					led.Ack(time.Now())
+				}
+				srv.Notify()
+			}}
+		if l, err := panel.OpenButton(*ampChip, *buttonLine, func(pressed bool) { btn.Edge(pressed, time.Now()) }); err != nil {
+			log.Warn("button", "err", err)
+		} else {
+			defer l.Close()
+		}
+	}
+	if *faultLine >= 0 {
+		if l, err := panel.OpenInputPullUp(*ampChip, *faultLine, "musicboxd-faultz"); err != nil {
+			log.Warn("amp FAULTZ", "err", err)
+		} else {
+			defer l.Close()
+			var fault atomic.Bool
+			srv.AmpFault = fault.Load
+			go func() {
+				t := time.NewTicker(2 * time.Second)
+				defer t.Stop()
+				for {
+					if high, err := l.High(); err == nil && fault.Swap(!high) != !high {
+						if !high {
+							log.Error("amplifier fault (FAULTZ low): over-temperature, over-current or short")
+						} else {
+							log.Info("amplifier fault cleared")
+						}
+						srv.Notify()
+					}
+					select {
+					case <-ctx.Done():
+						return
+					case <-t.C:
+					}
+				}
+			}()
+		}
+	}
+
+	// MPD events: wake the scheduler, update the LED, notify the UI.
+	// Started after all the wiring above, which the callback reads.
+	go client.Watch(ctx, log, func(sub string) {
+		if sub == "" || sub == "player" {
+			r.Wake()
+			if srv.OnPlayer != nil {
+				srv.OnPlayer()
+			}
+		}
+		srv.Notify()
+	}, "player", "mixer", "options", "stored_playlist", "database")
 
 	var h http.Handler = srv.Handler()
 	if *webDir != "" {
@@ -352,4 +439,50 @@ func watchPINReset(ctx context.Context, srv *api.Server, log *slog.Logger) {
 		case <-t.C:
 		}
 	}
+}
+
+// buttonToggle is a short button press (§7.7): stop if playing; resume
+// the schedule if a show was stopped by hand inside its window; otherwise
+// play the next show's playlist (or the first playlist) on the default
+// output.
+func buttonToggle(ctx context.Context, r *scheduler.Reconciler, client *mpd.Client, omgr *outputs.Manager, log *slog.Logger) {
+	if p, err := client.Playing(ctx); err == nil && p {
+		log.Info("button: stop")
+		r.Stop()
+		return
+	}
+	cfg := r.Config()
+	if o := r.Override(); o != nil && !o.Playing {
+		if st := scheduler.Evaluate(scheduler.Input{Now: time.Now(), Schedules: cfg.Schedules, Location: cfg.Location}); st.Playing {
+			log.Info("button: resume schedule")
+			r.Resume()
+			return
+		}
+	}
+	playlist := ""
+	now := time.Now().In(cfg.Location.TZ)
+	for _, d := range scheduler.Preview(cfg.Schedules, cfg.Location, scheduler.DateOf(now), 8) {
+		for _, w := range d.Windows {
+			if w.Stop.After(now) && playlist == "" {
+				if sc := scheduler.ScheduleByID(cfg.Schedules, w.ScheduleID); sc != nil {
+					playlist = sc.Playlist
+				}
+			}
+		}
+	}
+	if playlist == "" {
+		if pls, err := client.Playlists(ctx); err == nil && len(pls) > 0 {
+			playlist = pls[0].Name
+		}
+	}
+	if playlist == "" {
+		log.Warn("button: nothing to play (no playlists)")
+		return
+	}
+	vol := 60
+	if st, err := client.Status(ctx); err == nil && st.Volume > 0 {
+		vol = st.Volume
+	}
+	log.Info("button: play", "playlist", playlist)
+	r.Play(scheduler.PlayRequest{Playlist: playlist, Repeat: true, Volume: vol, Output: omgr.Default()})
 }
