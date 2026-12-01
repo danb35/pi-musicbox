@@ -60,6 +60,32 @@
     } catch (e) { error = e.message } finally { renaming = false }
   }
 
+  // Town search fills in coordinates and time zone (§6.5).
+  let townQ = $state('')
+  let towns = $state([])
+  let townCredit = $state('')
+  let townTimer
+  function searchTowns() {
+    clearTimeout(townTimer)
+    const q = townQ.trim()
+    if (q.length < 2) { towns = []; return }
+    townTimer = setTimeout(async () => {
+      try {
+        const r = await api.get('/system/cities?q=' + encodeURIComponent(q))
+        towns = r.results
+        townCredit = r.attribution
+      } catch {}
+    }, 250)
+  }
+  function pickTown(t) {
+    form.lat = t.lat
+    form.lon = t.lon
+    if (zones.includes(t.timezone) || !zones.length) form.timezone = t.timezone
+    townQ = t.label
+    towns = []
+    saved = false
+  }
+
   async function save() {
     error = ''
     saved = false
@@ -107,7 +133,19 @@
 
   <section class="card stack">
     <h2>Location and time</h2>
-    <p class="muted small">Needed for sunrise and sunset schedules. Find your coordinates on any map app (long-press a spot).</p>
+    <p class="muted small">Needed for sunrise and sunset schedules.</p>
+    <div class="town">
+      <input type="search" placeholder="Find your town, e.g. Springfield, IL" bind:value={townQ} oninput={searchTowns} class="wide" aria-label="Find your town" autocomplete="off" />
+      {#if towns.length}
+        <ul class="list towns">
+          {#each towns as t}
+            <li><button class="pick grow" onclick={() => pickTown(t)}>{t.label}<span class="muted small"> · {t.timezone.replaceAll('_', ' ')}</span></button></li>
+          {/each}
+        </ul>
+        <p class="muted small">{townCredit}</p>
+      {/if}
+    </div>
+    <p class="muted small">Or enter coordinates (long-press a spot in any map app):</p>
     <div class="row">
       <label class="grow">Latitude<br /><input type="text" inputmode="decimal" placeholder="40.71" bind:value={form.lat} /></label>
       <label class="grow">Longitude<br /><input type="text" inputmode="decimal" placeholder="-74.01" bind:value={form.lon} /></label>
@@ -155,6 +193,8 @@
 
 <style>
   .wide { width: 100%; }
+  .towns { margin-top: 4px; }
+  .pick { justify-content: flex-start; text-align: left; background: none; border: none; padding: 0; font-weight: 500; min-height: var(--tap); }
   .linkcard { color: inherit; text-decoration: none; display: flex; }
   label input[type="text"] { width: 100%; }
 </style>

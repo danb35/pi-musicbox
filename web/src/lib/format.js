@@ -12,12 +12,28 @@ export const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 const DAY_NAMES = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' }
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
+// zone returns tz if the browser knows it, else undefined (the phone's own
+// zone), so an odd name from the box can't stop pages rendering (issue #33).
+const zones = new Map()
+export function zone(tz) {
+  if (!tz) return undefined
+  if (!zones.has(tz)) {
+    try {
+      new Intl.DateTimeFormat([], { timeZone: tz })
+      zones.set(tz, tz)
+    } catch {
+      zones.set(tz, undefined)
+    }
+  }
+  return zones.get(tz)
+}
+
 export function fmtTime(iso, tz) {
-  return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: tz })
+  return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: zone(tz) })
 }
 
 function ymd(d, tz) {
-  return d.toLocaleDateString('en-CA', { timeZone: tz }) // YYYY-MM-DD
+  return d.toLocaleDateString('en-CA', { timeZone: zone(tz) }) // YYYY-MM-DD
 }
 
 // "today", "tomorrow", or "Wed, Dec 3".
@@ -28,7 +44,7 @@ export function fmtDay(iso, tz, now = new Date()) {
   const day = ymd(d, tz)
   if (day === today) return 'today'
   if (day === tomorrow) return 'tomorrow'
-  return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', timeZone: tz })
+  return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', timeZone: zone(tz) })
 }
 
 export function fmtDate(ymdStr) {
