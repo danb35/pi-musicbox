@@ -65,7 +65,7 @@ func BuildConfig(s Settings, schedules []Schedule) (Config, error) {
 		}
 		ids[sc.ID] = true
 	}
-	loc := Location{TZ: time.Local, NoCoords: true}
+	loc := Location{TZ: SystemZone(), NoCoords: true}
 	if l := s.Location; l != nil {
 		tz, _ := time.LoadLocation(l.Timezone) // checked by Validate
 		loc = Location{Lat: l.Lat, Lon: l.Lon, TZ: tz}
