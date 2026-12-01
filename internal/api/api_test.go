@@ -474,3 +474,19 @@ func TestPreviewDraft(t *testing.T) {
 		t.Errorf("draft leaked into scheduler: %d schedules", n)
 	}
 }
+
+func TestCities(t *testing.T) {
+	e := newEnv(t)
+	var out struct {
+		Results []struct {
+			Label    string  `json:"label"`
+			Lat      float64 `json:"lat"`
+			Timezone string  `json:"timezone"`
+		} `json:"results"`
+		Attribution string `json:"attribution"`
+	}
+	if code := e.do("GET", "/api/system/cities?q=springfield,%20il", nil, &out); code != 200 || len(out.Results) != 1 ||
+		out.Results[0].Label != "Springfield, IL, US" || out.Attribution == "" {
+		t.Errorf("cities: %d %+v", code, out)
+	}
+}
