@@ -1,17 +1,23 @@
-# Build a release for the Pi Zero 2 W (64-bit Pi OS Lite):
-#   make dist   → dist/pi-musicbox-arm64.tar.gz
-# Copy it to the Pi, unpack, and run: sudo ./pi-musicbox/install-pi.sh
+# Build pi-musicbox for the Pi Zero 2 W (64-bit Raspberry Pi OS Lite):
+#   make deb     → dist/musicbox_<version>_arm64.deb
+# Install it on the Pi with:  sudo apt install ./musicbox_<version>_arm64.deb
 #
-# The web UI is built with Node in Docker, so only Go and Docker are needed.
-# With Node installed locally: make NPM=npm
+# The web UI is built with Node in Docker, and the .deb with dpkg-deb in a
+# Debian container, so only Go and Docker are needed. With Node installed
+# locally: make NPM=npm
+#
+# Dev builds are versioned <VERSION>+git<sha>; RELEASE=1 uses VERSION alone.
 
-GOFLAGS := -trimpath -ldflags=-s
-OUT     := dist/pi-musicbox
-
+VERSION    := $(shell cat VERSION)
+ifndef RELEASE
+VERSION    := $(VERSION)+git$(shell git rev-parse --short HEAD)
+endif
+GOFLAGS    := -trimpath -ldflags=-s
 NODE_IMAGE := node:24.22.3-alpine
+DEB_IMAGE  := debian@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 NPM        ?= docker run --rm -v $(CURDIR)/web:/app -w /app $(NODE_IMAGE) npm
 
-.PHONY: test web dist clean
+.PHONY: test web bin deb clean
 
 test:
 	go vet ./...
@@ -22,16 +28,14 @@ web:
 	cd web && $(NPM) run check
 	cd web && $(NPM) run build
 
-dist: test web
-	rm -rf $(OUT)
-	mkdir -p $(OUT)/bin
-	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build $(GOFLAGS) -o $(OUT)/bin/ ./cmd/musicboxd ./cmd/musicbox-schedule ./cmd/musicbox-helper
-	cp -R packaging $(OUT)/
-	cp -R web/dist $(OUT)/web
-	mv $(OUT)/packaging/install-pi.sh $(OUT)/
-	cp cmd/musicbox-schedule/example.json $(OUT)/schedules.example.json
-	COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -C dist -czf dist/pi-musicbox-arm64.tar.gz pi-musicbox
-	@echo dist/pi-musicbox-arm64.tar.gz
+bin:
+	mkdir -p dist/bin
+	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build $(GOFLAGS) -o dist/bin/ ./cmd/musicboxd ./cmd/musicbox-schedule ./cmd/musicbox-helper
+
+deb: test web bin
+	docker run --rm -v $(CURDIR):/src -w /src $(DEB_IMAGE) \
+		sh packaging/build-deb.sh "$(VERSION)" dist/bin web/dist dist
+	@ls -l dist/*.deb
 
 clean:
 	rm -rf dist web/dist web/node_modules

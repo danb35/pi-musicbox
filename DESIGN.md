@@ -211,12 +211,19 @@ Then remove `fake-hwclock` so it doesn't fight the RTC
 (`apt purge fake-hwclock`), and let `systemd-timesyncd` correct the RTC
 whenever a network is available.
 
-[`packaging/install-pi.sh`](packaging/install-pi.sh) (bundled by `make dist`)
-does all of this on a fresh Pi OS Lite. It adds the block above between
-markers in `config.txt`, installs MPD with [`mpd.conf`](packaging/mpd/mpd.conf),
-and sets up the `musicbox` user and `/data` directories (on the root
-filesystem until the separate partition from §11 exists). It also installs
-volatile journald, the RTC units and `musicboxd`.
+The `musicbox` package (§14 Phase 7) does all of this on a fresh Pi OS
+Lite. Its `postinst` runs [`/usr/lib/musicbox/setup`](packaging/setup),
+which:
+- adds the block above between markers in `config.txt`, keeping a DAC
+  chosen in the UI;
+- sets up the `musicbox` user and the `/data` directories;
+- enables the services.
+
+It `Conflicts:` with `fake-hwclock`. It also ships the RTC units, and MPD
+and Caddy drop-ins pointing at `/etc/musicbox/mpd.conf` and
+`/etc/musicbox/Caddyfile`, so the `mpd` and `caddy` packages' own configs
+are left alone. (Phases 1–6 used a `packaging/install-pi.sh` script that
+overwrote them; the package's `preinst` cleans up after it.)
 
 - **RTC read at boot:** Debian's hwclock udev hook does nothing under
   systemd, so a udev rule starts `musicbox-rtc.service`
@@ -877,7 +884,7 @@ SQLite on `/data`, a few hundred KB.
   ÷ 2 mΩ = 1.25 mA/bit), so no calibration register is needed.
 - **Monitor setting:** `auto` (the default) uses an INA226 if one answers
   and retries every minute; `ina226` reports an error if none does; `none`
-  turns battery features off. `install-pi.sh` loads `i2c-dev`, because
+  turns battery features off. The package loads `i2c-dev`, because
   `dtparam=i2c_arm=on` alone leaves no `/dev/i2c-1`.
 - **Charge estimate:**
   - It is sampled every second and saved to the database every 5 min and
@@ -1020,7 +1027,8 @@ charging", "hot" above 50 °C) on the Battery page and Home.
     do_overlayfs` through the root helper (`musicbox-overlay@on|off.service`,
     polkit), for the next boot, with a Reboot button.
   - **Only with a separate `/data`:** it can only be turned on when `/data`
-    is its own partition. On a card installed with `install-pi.sh`, `/data`
+    is its own partition. On a card where the package was installed onto
+    an existing Pi OS, `/data`
     sits on the root partition, and read-only mode would silently lose
     music, schedules and settings at every reboot, so the switch refuses and
     says why. The prebuilt image (Phase 7) must give `/data` its own
@@ -1081,7 +1089,7 @@ charging", "hot" above 50 °C) on the Battery page and Home.
   speakers have no keypad, and only someone using the UI can start a
   pairing. Scanning looks for classic-Bluetooth (A2DP) devices, which
   appear only in pairing mode.
-- **DAC choice:** `install-pi.sh` keeps the chosen DAC overlay
+- **DAC choice:** reinstalling or upgrading the package keeps the chosen DAC overlay
   (`/etc/musicbox/dac`) when re-run.
 
 ---
@@ -1129,6 +1137,26 @@ DESIGN.md
 6. **Hardening:** PIN, quiet hours, read-only root option, physical button/LED.
 7. **Release:** `.deb` + one-line installer for existing Pi OS Lite; prebuilt
    image via `rpi-image-gen`/`pi-gen`.
+   *Implemented:*
+   - **`make deb`** builds `musicbox_<version>_arm64.deb`. Go is
+     cross-compiled, and the UI and `dpkg-deb` run in pinned Docker images,
+     so only Go and Docker are needed. Dev builds are `<VERSION>+git<sha>`;
+     `RELEASE=1` uses `VERSION`.
+   - **Layout:** binaries in `/usr/bin`; units, drop-ins, udev, polkit and
+     modules-load files under `/usr/lib` or `/usr/share`; conffiles in
+     `/etc/musicbox` plus the captive-portal DNS file.
+   - **Dependencies:** `Depends:` pulls in MPD, Caddy, BlueALSA, avahi,
+     NetworkManager and polkit; raspi-config is only `Recommends:`.
+   - **Data:** removing the package keeps `/data`. Purging also removes the
+     `config.txt` block.
+   - **Installer:** [`packaging/get-musicbox.sh`](packaging/get-musicbox.sh)
+     is the one-line installer (`curl … | sudo sh`). It checks arm64 and
+     Debian 13+, fetches the latest release `.deb` from the public GitHub
+     mirror, and installs it with apt.
+   - **Tested on the Pi:** installing over the old script-installed layout,
+     reinstalling, removing (data kept), installing again, and the
+     installer via a local `file://` URL. The GitHub lookup awaits a
+     published release.
 
 ---
 
@@ -1159,6 +1187,7 @@ DESIGN.md
 | 2026-11-30 | Phase 5: MPD outputs via an included file written by `musicboxd` (no root); DAC overlay via a polkit-started root oneshot unit instead of sudo (incompatible with `NoNewPrivileges`); Bluetooth radio off until used; amp only for the DAC output |
 | 2026-12-01 | Optional PIN: bcrypt + hashed long-lived session cookies, device-wide backoff; reset by creating a file on the boot partition (path unit → root helper → marker) |
 | 2026-12-01 | Read-only root switch only with a separate /data partition (prebuilt image); system changes refused while read-only rather than silently lost |
+| 2026-12-01 | Phase 7 packaging: a .deb replaces install-pi.sh; own MPD/Caddy configs in /etc/musicbox via unit drop-ins instead of overwriting the mpd and caddy packages' conffiles; one-line installer fetches from the public GitHub mirror |
 | 2026-11-29 | Battery is ABKpower 12 V 20 Ah (~205 Wh usable, 20 A BMS, no data port, no low-temp charge cutoff listed); no freezing expected, so no cold-charge hardware; INA226 shunt (see 11-30 entry); re-anchor voltage defaults to 14.0 V until the controller's values are known |
 
 ## 16. Open questions

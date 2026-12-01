@@ -1,6 +1,6 @@
 [Unit]
 Description=Save the system clock to the DS3231 RTC when NTP-synchronized
-Documentation=https://forgejo.familybrown.org/dan/pi-musicbox
+Documentation=https://github.com/danb35/pi-musicbox
 ConditionPathExists=/dev/rtc0
 
 [Service]

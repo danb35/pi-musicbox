@@ -1,0 +1,3 @@
+/etc/musicbox/mpd.conf
+/etc/musicbox/Caddyfile
+/etc/NetworkManager/dnsmasq-shared.d/musicbox-captive.conf

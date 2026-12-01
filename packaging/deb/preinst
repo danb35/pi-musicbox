@@ -1,0 +1,20 @@
+#!/bin/sh
+# Moving from the old install-pi.sh layout to the package: remove the
+# copies it put in /etc, which would override the packaged files, and put
+# back the mpd and caddy configs it replaced (the package uses its own,
+# in /etc/musicbox).
+set -e
+if [ "$1" = install ] && [ -z "${2:-}" ]; then
+	for f in musicboxd.service musicbox-rtc.service musicbox-rtc-save.service musicbox-rtc-save.timer \
+		musicbox-dac@.service musicbox-pin-reset.path musicbox-pin-reset.service musicbox-overlay@.service; do
+		rm -f "/etc/systemd/system/$f"
+	done
+	rm -f /etc/systemd/system/mpd.socket.d/musicbox.conf /etc/udev/rules.d/90-musicbox-rtc.rules \
+		/etc/udev/rules.d/91-musicbox-rfkill.rules /etc/polkit-1/rules.d/50-musicbox.rules \
+		/etc/systemd/journald.conf.d/musicbox.conf /etc/modules-load.d/musicbox.conf
+	rmdir /etc/systemd/system/mpd.socket.d 2>/dev/null || true
+	rm -rf /usr/share/musicbox/web
+	[ -f /etc/mpd.conf.orig ] && mv /etc/mpd.conf.orig /etc/mpd.conf
+	[ -f /etc/caddy/Caddyfile.orig ] && mv /etc/caddy/Caddyfile.orig /etc/caddy/Caddyfile
+fi
+exit 0
