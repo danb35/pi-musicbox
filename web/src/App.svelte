@@ -11,6 +11,7 @@
   import AskDialog from './lib/AskDialog.svelte'
   import PinDialog from './lib/PinDialog.svelte'
   import { refreshAuth } from './lib/auth.svelte.js'
+  import { screen } from './lib/songs.svelte.js'
 
   const tabs = [
     { id: 'home', label: 'Home', icon: 'M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z' },
@@ -32,7 +33,8 @@
   {/if}
 </header>
 
-<main>
+<!-- The song tables on Music and Playlists use more width on a desktop. -->
+<main class:wide={screen.wide && (route.page === 'music' || route.page === 'playlists')}>
   <Page arg={route.arg} />
 </main>
 
@@ -66,6 +68,7 @@
     margin: 0 auto;
     padding: 16px 16px calc(96px + env(safe-area-inset-bottom));
   }
+  main.wide { max-width: 1040px; }
   nav {
     position: fixed;
     left: 0;
