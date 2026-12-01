@@ -6,16 +6,16 @@ Wants=mpd.socket
 
 [Service]
 User=musicbox
-# Group musicbox owns the API socket; Caddy is added to it.
 Group=musicbox
 # audio: MPD's music directory; gpio: /dev/gpiochip* for the amp switch;
 # i2c: battery monitor and RTC (Phase 4); netdev: Avahi's SetHostName.
 # NetworkManager and hostname changes are allowed by polkit
 # (/etc/polkit-1/rules.d/50-musicbox.rules).
 SupplementaryGroups=audio gpio i2c netdev
-# /run/musicbox/api.sock, reached by Caddy.
-RuntimeDirectory=musicbox
-RuntimeDirectoryMode=0750
+# musicboxd serves the UI and API itself on port 80 (DESIGN.md §4), which
+# needs this one capability; nothing else is granted.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 ExecStart=/usr/bin/musicboxd
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=always

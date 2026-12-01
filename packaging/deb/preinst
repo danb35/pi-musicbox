@@ -4,6 +4,15 @@
 # back the mpd and caddy configs it replaced (the package uses its own,
 # in /etc/musicbox).
 set -e
+# Up to 0.1.x Caddy served the UI; musicboxd now does, on port 80 (issue
+# #40). Stop Caddy before its config (our drop-in) goes away, so it doesn't
+# come back with Debian's default page on the same port.
+if [ "$1" = upgrade ] && dpkg --compare-versions "${2:-}" lt 0.2.0~; then
+	if [ -d /run/systemd/system ]; then
+		systemctl disable --now caddy.service >/dev/null 2>&1 || true
+	fi
+fi
+dpkg-maintscript-helper rm_conffile /etc/musicbox/Caddyfile 0.2.0~ musicbox -- "$@"
 if [ "$1" = install ] && [ -z "${2:-}" ]; then
 	for f in musicboxd.service musicbox-rtc.service musicbox-rtc-save.service musicbox-rtc-save.timer \
 		musicbox-dac@.service musicbox-pin-reset.path musicbox-pin-reset.service musicbox-overlay@.service; do

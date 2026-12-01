@@ -1,5 +1,6 @@
 #!/bin/sh
 set -e
+dpkg-maintscript-helper rm_conffile /etc/musicbox/Caddyfile 0.2.0~ musicbox -- "$@"
 if [ "$1" = configure ]; then
 	/usr/lib/musicbox/setup
 fi

@@ -1,9 +1,10 @@
 #!/bin/sh
 # Music, playlists and settings in /data are kept even on purge.
 set -e
+dpkg-maintscript-helper rm_conffile /etc/musicbox/Caddyfile 0.2.0~ musicbox -- "$@"
 if [ -d /run/systemd/system ]; then
 	systemctl daemon-reload || true
-	systemctl try-restart mpd.service caddy.service || true
+	systemctl try-restart mpd.service || true
 fi
 if [ "$1" = purge ] && [ -f /boot/firmware/config.txt ]; then
 	sed -i '/^# >>> musicbox >>>$/,/^# <<< musicbox <<<$/d' /boot/firmware/config.txt
