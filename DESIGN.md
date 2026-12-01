@@ -1176,6 +1176,9 @@ DESIGN.md
      to `/data` as partition 3 (ext4, label `musicdata`, `nofail`). It
      copies the package's `/data` skeleton onto the new partition. Cards
      too small for 1 GiB of `/data` keep it on root.
+   - **overlayroot** is preinstalled, so turning read-only on is quick and
+     needs no internet (raspi-config would otherwise install it and rebuild
+     the initramfs, over a minute on a Zero 2 W).
    - **Wi-Fi without a country:** pi-gen leaves Wi-Fi off when no country is
      set, but the setup hotspot needs it, so the image turns it on. The
      hotspot is 2.4 GHz, which the kernel's world regulatory domain allows;
