@@ -128,3 +128,28 @@ label.check { display: inline-flex; align-items: center; gap: 8px; min-height: v
 .list > li:first-child { border-top: none; }
 
 .empty { text-align: center; padding: 24px 8px; color: var(--muted); }
+
+/* Song tables (desktop only; see lib/songs.svelte.js). Each row is a grid,
+   so the heading row and the songs line up. Pages set --cols. */
+.songrow {
+  --cols: 28px minmax(0, 2.2fr) minmax(0, 1.4fr) minmax(0, 1.4fr) 3.6em auto;
+  display: grid;
+  grid-template-columns: var(--cols);
+  align-items: center;
+  column-gap: 12px;
+}
+.list > li.songrow { display: grid; min-height: 40px; padding: 6px 4px; }
+.songhead { padding: 6px 4px 8px; border-bottom: 1px solid var(--line); font-size: 0.9rem; }
+.songrow .num { text-align: right; font-variant-numeric: tabular-nums; }
+.songrow input[type="checkbox"] { width: 18px; height: 18px; }
+li.chosen { background: var(--accent-soft); }
+.batch {
+  position: sticky;
+  top: 60px;
+  z-index: 3;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+}

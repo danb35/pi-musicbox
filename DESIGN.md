@@ -600,6 +600,25 @@ Global settings that affect all schedules:
 - Stored as MPD stored playlists (m3u in `/data/playlists`) — portable and
   inspectable.
 
+### 7.4a Desktop song tables
+
+On a window 800 px or wider (`screen.wide` in `web/src/lib/songs.svelte.js`)
+the Music and Playlists pages use more width (1040 px) and show songs as a
+table. Phones keep the two-line lists above; on a small screen the
+columns and checkboxes would be too busy.
+
+- **Columns:** Title, Artist, Album, Time. Click a heading to sort by it,
+  and again to reverse; songs missing that field sort last.
+- **Music:** checkboxes (with select-all for what the search shows) and
+  **Delete selected**, which reports the playlists the songs were also
+  removed from. Selection only ever acts on the songs currently shown.
+- **Playlist editor:** the playlist's own table keeps the drag handles.
+  Sorting by a heading *reorders the playlist* (Save keeps it); the
+  heading shows the sort only while the order still matches it. Selected
+  songs can be **removed from the playlist** (Save keeps it, like ✕) or
+  **deleted from music** (confirmed, from every playlist, at once).
+- **Add songs:** the same columns. Sorting there only changes the view.
+
 ### 7.5 Schedules
 
 - Sentence-style builder:
