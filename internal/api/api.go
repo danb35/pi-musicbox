@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"forgejo.familybrown.org/dan/pi-musicbox/internal/auth"
@@ -73,8 +74,12 @@ type Server struct {
 	Outputs      Outputs
 	BT           Bluetooth
 	DAC          *DAC
-	TestSoundURI string       // what MPD plays for "Play test sound"
-	Reboot       func() error // nil disables POST /api/system/reboot
+	TestSoundURI string // what MPD plays for "Play test sound"
+
+	// Reboot and PowerOff restart the Pi and turn it off; nil disables
+	// their endpoints.
+	Reboot   func() error
+	PowerOff func() error
 
 	// Auth is the optional PIN (§8.3); nil disables it entirely.
 	Auth *auth.Auth
@@ -87,6 +92,8 @@ type Server struct {
 	OnPlayer func()
 
 	bt btState
+
+	goingDown atomic.Pointer[string] // "reboot" or "shutdown" once asked for
 
 	broker broker
 }
@@ -147,6 +154,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /api/outputs/test", s.testOutput)
 	m.HandleFunc("PUT /api/outputs/dac", s.setDAC)
 	m.HandleFunc("POST /api/system/reboot", s.reboot)
+	m.HandleFunc("POST /api/system/shutdown", s.shutdown)
 	m.HandleFunc("GET /api/bluetooth", s.btList)
 	m.HandleFunc("POST /api/bluetooth/scan", s.btScan)
 	m.HandleFunc("POST /api/bluetooth/{mac}/pair", s.btPair)

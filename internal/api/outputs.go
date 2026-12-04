@@ -164,20 +164,6 @@ func (s *Server) setDAC(w http.ResponseWriter, r *http.Request) {
 	s.outputsList(w, r)
 }
 
-func (s *Server) reboot(w http.ResponseWriter, r *http.Request) {
-	if s.Reboot == nil {
-		httpError(w, http.StatusNotImplemented, "rebooting is off on this device")
-		return
-	}
-	w.WriteHeader(http.StatusAccepted)
-	go func() {
-		time.Sleep(time.Second) // let the response go out
-		if err := s.Reboot(); err != nil {
-			s.Log.Error("reboot", "err", err)
-		}
-	}()
-}
-
 // --- Bluetooth ---
 
 var macRE = regexp.MustCompile(`^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$`)

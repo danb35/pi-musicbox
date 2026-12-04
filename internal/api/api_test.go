@@ -29,12 +29,17 @@ type fakeMusic struct {
 	songs     []mpd.Song
 	playlists map[string][]string
 	updates   []string
+	state     string // "" = stop
 }
 
 func (f *fakeMusic) Status(context.Context) (mpd.Status, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return mpd.Status{State: "stop", Volume: f.volume}, nil
+	st := f.state
+	if st == "" {
+		st = "stop"
+	}
+	return mpd.Status{State: st, Volume: f.volume}, nil
 }
 func (f *fakeMusic) SetVolume(_ context.Context, v int) error {
 	f.mu.Lock()
@@ -104,6 +109,7 @@ type fakeControl struct {
 	plays   []scheduler.PlayRequest
 	stopped int
 	resumed int
+	onStop  func()
 }
 
 func (c *fakeControl) Play(r scheduler.PlayRequest) {
@@ -111,7 +117,14 @@ func (c *fakeControl) Play(r scheduler.PlayRequest) {
 	c.plays = append(c.plays, r)
 	c.mu.Unlock()
 }
-func (c *fakeControl) Stop()   { c.mu.Lock(); c.stopped++; c.mu.Unlock() }
+func (c *fakeControl) Stop() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.stopped++
+	if c.onStop != nil {
+		c.onStop()
+	}
+}
 func (c *fakeControl) Resume() { c.mu.Lock(); c.resumed++; c.mu.Unlock() }
 func (c *fakeControl) State() scheduler.State {
 	return scheduler.State{Reason: scheduler.ReasonIdle}

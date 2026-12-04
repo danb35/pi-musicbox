@@ -164,10 +164,7 @@ func main() {
 		},
 		OnPolicy: r.SetBattery,
 		OnChange: srv.Notify,
-		PowerOff: func() error {
-			// Allowed for the musicbox user by polkit (login1.power-off).
-			return exec.Command("systemctl", "poweroff").Run()
-		},
+		PowerOff: powerOff,
 	}
 	srv.Power = psvc
 	go psvc.Run(ctx)
@@ -228,6 +225,7 @@ func main() {
 			return nil
 		}}
 	srv.Reboot = func() error { return exec.Command("systemctl", "reboot").Run() }
+	srv.PowerOff = powerOff
 	srv.ReadOnly = &api.ReadOnly{Now: system.ReadOnlyNow, Next: system.ReadOnlyNext, DataSeparate: system.DataSeparate,
 		Set: func(ctx context.Context, on bool) error {
 			unit := "musicbox-overlay@off.service"
@@ -365,6 +363,10 @@ func main() {
 	// The deferred cleanup switches the amp off; MPD is left as it is.
 	log.Info("shutting down")
 }
+
+// powerOff turns the Pi off cleanly. Allowed for the musicbox user by
+// polkit (login1.power-off).
+func powerOff() error { return exec.Command("systemctl", "poweroff").Run() }
 
 // importOnce brings a Phase 1 JSON schedule file into an empty database.
 // A missing file is fine.

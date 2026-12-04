@@ -170,6 +170,13 @@ device name, quiet hours, a volume limit, and a PIN.
   history and the low-battery settings: when to turn shows down and
   shorten them, skip them, or shut down.
 
+### Turning it off
+
+Use **Settings → Shut down** before unplugging the box, so the SD card
+isn't damaged. The music fades out and the Pi powers off; wait until its
+green light goes out and stays out. It can't be turned back on from the
+UI: unplug it and plug it back in. No shows play while it's off.
+
 ### Forgot the PIN?
 
 Hold the button for 10 seconds, or put the SD card in a computer and

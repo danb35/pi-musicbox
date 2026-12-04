@@ -25,13 +25,13 @@ polkit.addRule(function (action, subject) {
 		}
 		return polkit.Result.NOT_HANDLED;
 	}
-	// Reboot after changing the DAC.
+	// Restart from Settings.
 	if (action.id === "org.freedesktop.login1.reboot" ||
 	    action.id === "org.freedesktop.login1.reboot-multiple-sessions" ||
 	    action.id === "org.freedesktop.login1.reboot-ignore-inhibit") {
 		return polkit.Result.YES;
 	}
-	// Clean shutdown before the battery runs out (§9.4).
+	// Shut down from Settings, or before the battery runs out (§9.4).
 	if (action.id === "org.freedesktop.login1.power-off" ||
 	    action.id === "org.freedesktop.login1.power-off-multiple-sessions" ||
 	    action.id === "org.freedesktop.login1.power-off-ignore-inhibit") {

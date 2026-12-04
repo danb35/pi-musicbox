@@ -345,7 +345,7 @@ Timezones come from the system tzdata (`time.LoadLocation`); embed
 - Talks to MPD over `/run/mpd/socket`.
 - Privileged actions via **polkit rules** for the `musicbox` user:
   NetworkManager, BlueZ, `org.freedesktop.hostname1`,
-  `org.freedesktop.timedate1`, `org.freedesktop.login1` (reboot).
+  `org.freedesktop.timedate1`, `org.freedesktop.login1` (reboot, power off).
 - One small root helper, `musicbox-helper`, edits the DAC overlay in
   `/boot/firmware/config.txt`. *As built (Phase 5):* not through sudo, which
   the unit's `NoNewPrivileges=yes` rules out. Instead `musicboxd` starts
@@ -393,7 +393,7 @@ GET    /api/power                   battery SoC/voltage/current, charging, amp s
 PUT    /api/power/settings          thresholds, amp GPIO, monitor type
 GET    /api/system                  PUT /api/system {hostname, timezone, location}
 POST   /api/system/time  {browser_time}   (only applied if clock unsynced, §6.5)
-POST   /api/system/reboot
+POST   /api/system/reboot           POST /api/system/shutdown (both fade out first, 202)
 POST   /api/auth/login   {pin}      (only when a PIN is set)
 ```
 
@@ -650,7 +650,14 @@ columns and checkboxes would be too busy.
 - **Device name** (hostname).
 - **PIN:** off by default; when set, required for everything except viewing
   status (see §8.3).
-- **Reboot.**
+- **Restart or shut down.** *Implemented (`internal/api/powerdown.go`).* Both
+  ask first, then stop the music with its fade (waiting at most 20 s) and run
+  `systemctl reboot` or `poweroff`. The shutdown question says the box stays
+  off until it's unplugged and plugged back in, and names the running or next
+  show. Status carries `going_down`, so every open page shows a "Shutting
+  down" or "Restarting" screen until a fresh status arrives. The fade uses a
+  manual stop, which isn't kept across a boot, so a show still in its window
+  carries on afterwards. If a PIN is set, both need it.
 
 ### 7.7 Optional physical controls
 
@@ -1087,7 +1094,7 @@ charging", "hot" above 50 °C) on the Battery page and Home.
   *Implemented (Phase 6):*
   - **Switch:** Settings → "Protect the SD card" runs `raspi-config nonint
     do_overlayfs` through the root helper (`musicbox-overlay@on|off.service`,
-    polkit), for the next boot, with a Reboot button.
+    polkit), for the next boot, with a Restart button.
   - **Only with a separate `/data`:** it can only be turned on when `/data`
     is its own partition. On a card where the package was installed onto
     an existing Pi OS, `/data`
@@ -1279,6 +1286,7 @@ DESIGN.md
 | 2026-12-01 | SD image with pi-gen in Docker; `/data` as partition 3 made on first boot (root capped at 4–6 GiB) rather than at build time, so the download stays small and the card's size is known; Wi-Fi on by default for the hotspot |
 | 2026-12-01 | The amp board in hand doesn't break out `SDZ` (chip under a bonded heatsink) → switch its 12 V supply with a P-MOSFET high-side switch driven through an NPN from GPIO17 instead; same GPIO polarity, no software change, zero off draw |
 | 2026-12-01 | **musicboxd serves the UI itself on port 80; Caddy dropped** (issue #40). Debian's Caddy 2.6 gzipped the SSE stream (UI stuck on "Connecting…") and panicked on reload; a Go handler does the same job in ~200 lines and saves ~35 MB. Upgrades from 0.1.x stop and disable Caddy and remove the old Caddyfile; VERSION 0.2.0 |
+| 2026-12-04 | Restart and Shut down buttons in Settings: without them the only clean way to turn the box off was SSH, and pulling the plug risks the SD card |
 | 2026-11-29 | Battery is ABKpower 12 V 20 Ah (~205 Wh usable, 20 A BMS, no data port, no low-temp charge cutoff listed); no freezing expected, so no cold-charge hardware; INA226 shunt (see 11-30 entry); re-anchor voltage defaults to 14.0 V until the controller's values are known |
 
 ## 16. Open questions
