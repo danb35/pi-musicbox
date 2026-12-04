@@ -8,6 +8,7 @@
   import Schedules from './pages/Schedules.svelte'
   import Settings from './pages/Settings.svelte'
   import Power from './pages/Power.svelte'
+  import GoingDown from './pages/GoingDown.svelte'
   import AskDialog from './lib/AskDialog.svelte'
   import PinDialog from './lib/PinDialog.svelte'
   import { refreshAuth } from './lib/auth.svelte.js'
@@ -28,16 +29,21 @@
 
 <header>
   <a class="brand" href="#/home">Music Box</a>
-  {#if !live.connected}
+  {#if !live.connected && !live.status?.going_down}
     <span class="chip warn">Reconnecting…</span>
   {/if}
 </header>
 
 <!-- The song tables on Music and Playlists use more width on a desktop. -->
 <main class:wide={screen.wide && (route.page === 'music' || route.page === 'playlists')}>
-  <Page arg={route.arg} />
+  {#if live.status?.going_down}
+    <GoingDown what={live.status.going_down} />
+  {:else}
+    <Page arg={route.arg} />
+  {/if}
 </main>
 
+{#if !live.status?.going_down}
 <nav>
   {#each tabs as t}
     <a href={'#/' + t.id} class:active={route.page === t.id || (route.page === 'power' && t.id === 'settings') || (!pages[route.page] && t.id === 'home')} aria-label={t.label}>
@@ -46,6 +52,7 @@
     </a>
   {/each}
 </nav>
+{/if}
 
 <AskDialog />
 <PinDialog />

@@ -2,6 +2,7 @@
   // Settings → Protect the SD card (DESIGN.md §11): read-only root.
   import { api } from '../lib/api.js'
   import { ask } from '../lib/ask.svelte.js'
+  import { restart } from '../lib/powerdown.js'
 
   let ro = $state(null) // {now, next}
   let busy = $state(false)
@@ -14,16 +15,16 @@
 
   async function set(on) {
     const msg = on
-      ? 'Protect the SD card from the next reboot? Music, playlists, schedules and settings keep working. Joining Wi-Fi, renaming, pairing speakers and changing the DAC are blocked until you turn this off again.'
-      : 'Stop protecting the SD card from the next reboot? You can then change Wi-Fi, the name, speakers and the DAC.'
+      ? 'Protect the SD card from the next restart? Music, playlists, schedules and settings keep working. Joining Wi-Fi, renaming, pairing speakers and changing the DAC are blocked until you turn this off again.'
+      : 'Stop protecting the SD card from the next restart? You can then change Wi-Fi, the name, speakers and the DAC.'
     if (!(await ask(msg, { ok: on ? 'Protect' : 'Turn off' }))) return
     error = ''
     busy = true
     try { ro = await api.put('/system/readonly', { enabled: on }) } catch (e) { error = e.message } finally { busy = false }
   }
-  async function reboot() {
-    if (!(await ask('Reboot the music box now? Music stops and it’s back in about a minute.', { ok: 'Reboot' }))) return
-    try { await api.post('/system/reboot') } catch (e) { error = e.message }
+  async function restartNow() {
+    error = ''
+    try { await restart() } catch (e) { error = e.message }
   }
 </script>
 
@@ -37,8 +38,8 @@
     </p>
     <p>
       {#if ro.now && ro.next}<strong>On.</strong> Wi-Fi, the device name, speakers and the DAC can't be changed.
-      {:else if ro.now}<strong>On until the next reboot</strong>, then off.
-      {:else if ro.next}<strong>Off until the next reboot</strong>, then on.
+      {:else if ro.now}<strong>On until the next restart</strong>, then off.
+      {:else if ro.next}<strong>Off until the next restart</strong>, then on.
       {:else}<strong>Off.</strong>{/if}
     </p>
     {#if !ro.available && !ro.next}
@@ -50,7 +51,7 @@
       {:else}
         <button onclick={() => set(true)} disabled={busy}>{busy ? 'Working… (can take a few minutes)' : 'Protect the SD card'}</button>
       {/if}
-      {#if ro.now !== ro.next}<button class="link" onclick={reboot}>Reboot now to apply</button>{/if}
+      {#if ro.now !== ro.next}<button class="link" onclick={restartNow}>Restart now to apply</button>{/if}
     </div>
     {/if}
   </section>

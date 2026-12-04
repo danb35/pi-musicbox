@@ -40,6 +40,8 @@ type statusJSON struct {
 	BatteryReason string `json:"battery_reason,omitempty"`
 	// AmpFault: the amplifier has shut itself down (FAULTZ low, §9.2).
 	AmpFault bool `json:"amp_fault,omitempty"`
+	// GoingDown is "reboot" or "shutdown" once one has been asked for.
+	GoingDown string `json:"going_down,omitempty"`
 }
 
 func (s *Server) status(ctx context.Context) statusJSON {
@@ -77,6 +79,9 @@ func (s *Server) status(ctx context.Context) statusJSON {
 		}
 	}
 	out.Hostname = s.hostname()
+	if g := s.goingDown.Load(); g != nil {
+		out.GoingDown = *g
+	}
 	out.Battery = s.battery()
 	if s.AmpFault != nil {
 		out.AmpFault = s.AmpFault()
@@ -192,7 +197,9 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case <-t.C:
-			if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil {
+			// An event, not a comment, so the page can tell a quiet stream
+			// from a dead one. Without data it wouldn't be delivered.
+			if _, err := fmt.Fprint(w, "event: ping\ndata: 1\n\n"); err != nil {
 				return
 			}
 			fl.Flush()

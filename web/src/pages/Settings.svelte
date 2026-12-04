@@ -6,6 +6,7 @@
   import SpeakerSettings from './SpeakerSettings.svelte'
   import PinSettings from './PinSettings.svelte'
   import ReadOnlySettings from './ReadOnlySettings.svelte'
+  import PowerSettings from './PowerSettings.svelte'
 
   let sys = $state(null)
   let form = $state(null)
@@ -187,6 +188,8 @@
   <PinSettings />
 
   <ReadOnlySettings />
+
+  <PowerSettings />
 {:else if !error}
   <p class="empty">Loading…</p>
 {/if}

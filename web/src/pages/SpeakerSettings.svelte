@@ -4,6 +4,7 @@
   import { live } from '../lib/live.svelte.js'
   import { api, enc } from '../lib/api.js'
   import { ask } from '../lib/ask.svelte.js'
+  import { restart } from '../lib/powerdown.js'
 
   let out = $state(null)
   let off = $state(false)
@@ -60,16 +61,10 @@
   async function saveDAC() {
     if (dacChoice === out.dac.current) return
     const label = out.dac.options.find((o) => o.name === dacChoice)?.label
-    if (!(await ask(`Switch the DAC to “${label}”? It takes effect after a reboot.`, { ok: 'Switch' }))) return
+    if (!(await ask(`Switch the DAC to “${label}”? It takes effect after a restart.`, { ok: 'Switch' }))) return
     run('dac', () => api.put('/outputs/dac', { overlay: dacChoice }))
   }
-  async function reboot() {
-    if (!(await ask('Reboot the music box now? Music stops and it’s back in about a minute.', { ok: 'Reboot' }))) return
-    run('reboot', async () => {
-      await api.post('/system/reboot')
-      notice = 'Rebooting… this page reconnects when it’s back.'
-    })
-  }
+  const restartNow = () => run('restart', restart)
 
   const kindIcon = { dac: '🔊', usb: '🎧', hdmi: '📺', headphones: '🎧', bluetooth: '🛜' }
   const speakers = $derived((bt?.devices ?? []).filter((d) => d.speaker))
@@ -133,7 +128,7 @@
           <button onclick={saveDAC} disabled={busy !== '' || dacChoice === out.dac.current}>Switch</button>
         </div>
         {#if out.dac.reboot_needed}
-          <div class="banner">The DAC change takes effect after a reboot. <button class="link" onclick={reboot}>Reboot now</button></div>
+          <div class="banner">The DAC change takes effect after a restart. <button class="link" onclick={restartNow}>Restart now</button></div>
         {/if}
       {/if}
     {/if}
