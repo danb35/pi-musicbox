@@ -197,7 +197,9 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case <-t.C:
-			if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil {
+			// An event, not a comment, so the page can tell a quiet stream
+			// from a dead one. Without data it wouldn't be delivered.
+			if _, err := fmt.Fprint(w, "event: ping\ndata: 1\n\n"); err != nil {
 				return
 			}
 			fl.Flush()
