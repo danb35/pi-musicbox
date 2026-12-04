@@ -173,9 +173,10 @@ device name, quiet hours, a volume limit, and a PIN.
 ### Turning it off
 
 Use **Settings → Shut down** before unplugging the box, so the SD card
-isn't damaged. The music fades out and the Pi powers off; wait until its
-green light goes out and stays out. It can't be turned back on from the
-UI: unplug it and plug it back in. No shows play while it's off.
+isn't damaged. The music fades out and the Pi powers off; its green
+light flashes slowly several times, comes on for a second, then goes out.
+Unplug it after that. It can't be turned back on from the UI: unplug it
+and plug it back in. No shows play while it's off.
 
 ### Forgot the PIN?
 

@@ -7,10 +7,10 @@
 <section class="card stack" role="status">
   {#if what === 'shutdown'}
     <h1>Shutting down</h1>
-    <p>Wait until the green light on the Raspberry Pi goes out and stays out before you unplug it. If you can't see the light, wait a minute.</p>
-    <p class="muted">To turn the music box back on, unplug it and plug it back in. This page reconnects by itself.</p>
+    <p>Don't unplug it yet. The green light on the Raspberry Pi flashes slowly several times, comes on for a second, then goes out. Once it has, it's safe to unplug. If you can't see the light, wait a minute.</p>
+    <p class="muted">To turn the music box back on, unplug it and plug it back in. This page reconnects by itself, usually within two minutes. If it doesn't, reload it.</p>
   {:else}
     <h1>Restarting</h1>
-    <p>The music box is back in about a minute. This page reconnects by itself.</p>
+    <p>The music box is back in a minute or two. This page reconnects by itself. If it doesn't, reload it.</p>
   {/if}
 </section>

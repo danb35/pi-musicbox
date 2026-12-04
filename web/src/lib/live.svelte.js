@@ -47,5 +47,10 @@ export function connect() {
   if (es) return
   open()
   setInterval(check, 5000)
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) check() })
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return
+    // Timers run slowly in a hidden page, so don't wait for the retry.
+    if (es.readyState === EventSource.CLOSED) open()
+    else check()
+  })
 }

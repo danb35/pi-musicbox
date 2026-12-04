@@ -659,8 +659,9 @@ columns and checkboxes would be too busy.
   manual stop, which isn't kept across a boot, so a show still in its window
   carries on afterwards. If a PIN is set, both need it.
   The page reopens the live stream itself (3 s after an error, or when the
-  25 s pings stop), because browsers' own EventSource retry gives up for good
-  on some errors and left the "Shutting down" screen stuck.
+  25 s pings stop), because browsers' own EventSource retry can give up for
+  good on some errors. After a power cycle expect up to two minutes: about
+  40 s to boot and join Wi-Fi, then the browser has to find the box again.
 
 ### 7.7 Optional physical controls
 

@@ -13,7 +13,7 @@ async function goDown(path, what) {
 }
 
 export async function restart() {
-  if (!(await ask('Restart the music box now? Music stops, and it’s back in about a minute.', { ok: 'Restart' }))) return
+  if (!(await ask('Restart the music box now? Music stops, and it’s back in a minute or two.', { ok: 'Restart' }))) return
   await goDown('/system/reboot', 'reboot')
 }
 
