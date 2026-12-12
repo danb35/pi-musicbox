@@ -88,7 +88,7 @@ CARDS = [
         ("SCL", "i2c", 5, "via DS3231"),
         ("GND", "gnd", 9, "via DS3231"),
     ], ["Shunt pads in the battery + lead: battery side IN+, load side IN−",
-        "(power wiring: wiring.svg)."]),
+        "(power wiring: wiring.svg). Link V+ to Current +."]),
     ("DS18B20 temperature probe", "1-Wire, taped to the battery", [
         ("VDD (red)", "3v3", 17, "shared with DS3231"),
         ("DQ (yellow)", "sig", 7, ""),

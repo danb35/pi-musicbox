@@ -380,7 +380,7 @@ func (s *Service) publish(l *loop, now time.Time, present bool) {
 		}
 		st.TempC = l.temp
 		if l.noPack {
-			st.Warnings = append(st.Warnings, fmt.Sprintf("The battery sensor sees no battery (%.1f V), so low-battery protection is off. If a battery is connected, check the wire from battery + to the sensor's VBUS pin.", r.Volts))
+			st.Warnings = append(st.Warnings, fmt.Sprintf("The battery sensor sees no battery (%.1f V), so low-battery protection is off. If a battery is connected, check the wire from battery + to the sensor's V+ (VBUS) terminal.", r.Volts))
 		}
 		st.Level, st.Reason, st.LevelSince = l.policy.Level()
 		if l.temp != nil && *l.temp < 0 && st.Charging {
