@@ -340,7 +340,7 @@
   <text x="884" y="727" class="lbl">pin 9 · GND</text>
   <text x="1164" y="727" class="sub" text-anchor="end">via DS3231</text>
   <text x="692" y="747" class="sub">Shunt pads in the battery + lead: battery side IN+, load side IN−</text>
-  <text x="692" y="762" class="sub">(power wiring: wiring.svg).</text>
+  <text x="692" y="762" class="sub">(power wiring: wiring.svg). Link V+ to Current +.</text>
   <rect x="680" y="783" width="496" height="133" rx="6" class="card"/>
   <text x="692" y="803" class="title">DS18B20 temperature probe</text>
   <text x="692" y="818" class="sub">1-Wire, taped to the battery</text>

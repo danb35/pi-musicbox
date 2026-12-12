@@ -158,7 +158,7 @@
   <text x="280" y="486" class="lbl" text-anchor="middle">IN+</text>
   <text x="334" y="486" class="lbl" text-anchor="middle">IN−</text>
   <text x="320" y="508" class="title" text-anchor="middle">INA226 module (I2C 0x40)</text>
-  <text x="320" y="524" class="sub" text-anchor="middle">VBUS tied to the shunt on board</text>
+  <text x="320" y="524" class="sub" text-anchor="middle">Link V+ to Current + (battery voltage)</text>
   <text x="320" y="539" class="sub" text-anchor="middle">SDA / SCL / 3V3 / GND → Pi (shared bus)</text>
 
   <!-- ===================== 2. SIGNALS ===================== -->

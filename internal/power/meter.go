@@ -29,9 +29,9 @@ const (
 	inaShunt  = 0x01 // signed, 2.5 µV/bit
 	inaBus    = 0x02 // 1.25 mV/bit
 	inaMfgID  = 0xFE // 0x5449 "TI"
-	inaDieID  = 0xFF // 0x2260
+	inaDieID  = 0xFF // 0x226 and a 4-bit revision
 	inaMfgTI  = 0x5449
-	inaDie226 = 0x2260
+	inaDie226 = 0x226
 	shuntLSB  = 2.5e-6
 	busLSB    = 1.25e-3
 	// Averaging 128 samples, 1.1 ms conversions for bus and shunt,
@@ -45,6 +45,9 @@ const DefaultINA226Addr = 0x40
 
 // DefaultShuntOhms is the module's onboard R002 shunt (§3).
 const DefaultShuntOhms = 0.002
+
+// isINA226 checks the chip's ID registers, ignoring the die revision.
+func isINA226(mfg, die uint16) bool { return mfg == inaMfgTI && die>>4 == inaDie226 }
 
 func decodeBus(raw uint16) float64 { return float64(raw) * busLSB }
 

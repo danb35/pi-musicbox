@@ -33,11 +33,18 @@ func OpenINA226(bus int, addr uint16, shuntOhms float64, invert bool) (*INA226, 
 	if invert {
 		d.sign = -1
 	}
-	mfg, err1 := d.read(inaMfgID)
-	die, err2 := d.read(inaDieID)
-	if err1 != nil || err2 != nil || mfg != inaMfgTI || die != inaDie226 {
+	mfg, err := d.read(inaMfgID)
+	var die uint16
+	if err == nil {
+		die, err = d.read(inaDieID)
+	}
+	if err != nil {
 		f.Close()
-		return nil, fmt.Errorf("%w at 0x%02x on i2c-%d", ErrNoMeter, addr, bus)
+		return nil, fmt.Errorf("%w at 0x%02x on i2c-%d: no answer: %v", ErrNoMeter, addr, bus, err)
+	}
+	if !isINA226(mfg, die) {
+		f.Close()
+		return nil, fmt.Errorf("%w at 0x%02x on i2c-%d: another chip answered (IDs %04x %04x)", ErrNoMeter, addr, bus, mfg, die)
 	}
 	if err := d.write(inaConfig, inaConfigValue); err != nil {
 		f.Close()

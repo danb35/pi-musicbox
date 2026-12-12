@@ -189,15 +189,19 @@ DS3231 (DS3231 0x68, INA226 0x40 with the A0/A1 pads open).
   currents here: ~5–6 A briefly with the amp driven hard into 4 Ω, ~7 A
   charging from a 100 W panel. At 7 A the shunt dissipates ~0.1 W.
 - **High-side placement:** battery + → F1 → module → node A (LVD, and F2 to
-  the controller's BAT+). The module's header has **no VBUS pin**; on these
-  boards VBUS is tied to one side of the shunt on the board. On the + lead it
-  reads battery voltage either way, which the voltage floor in §9.3 needs. In
-  the negative lead it would read ~0 V, so low-side placement doesn't work
-  with this module.
+  the controller's BAT+).
+- **Voltage input:** it's separate from the shunt, and not on the 4-pin
+  header. On the board in hand it's the `V+` screw terminal (INA226 `VBUS`).
+  Link `V+` to `Current +`, the terminal beside it, which is the battery side
+  of the shunt. It carries almost no current, so thin wire is fine. Without
+  it the voltage reads ~0 V. Leave `V−` empty: it's the module's ground,
+  already connected through the header's GND pin. Never use it as a return
+  for a load. (Earlier versions of this section said VBUS was tied to the
+  shunt on the board; on this one it isn't.)
 - **Verify on the bench:** with the module powered from 3.3 V and 12 V on the
   shunt, read the bus-voltage register (`i2cget -y 1 0x40 0x02 w`, bytes
-  swapped, ×1.25 mV) and confirm it matches the battery. If it reads 0, VBUS
-  isn't connected and needs a wire from INA226 pin 8 to the shunt.
+  swapped, ×1.25 mV) and confirm it matches the battery. If it reads 0,
+  check the `V+` link.
 - **Polarity:** battery side = IN+, load side = IN− → discharge reads
   positive. Check which terminal is which on the board; the software sign
   is a setting either way.
@@ -946,7 +950,7 @@ SQLite on `/data`, a few hundred KB.
 
 **Implemented (Phase 4, `internal/power`).**
 - **Driver:** a small INA226 driver over `/dev/i2c-1` (no library). It
-  checks the chip's manufacturer and die IDs, then averages 128 samples
+  checks the chip's manufacturer and die IDs (any die revision), then averages 128 samples
   with 1.1 ms conversions, about 280 ms per reading, smoothing the amp's
   audio ripple. Current comes from the shunt-voltage register (2.5 µV/bit
   ÷ 2 mΩ = 1.25 mA/bit), so no calibration register is needed.
@@ -960,6 +964,10 @@ SQLite on `/data`, a few hundred KB.
   - A gap over 2 min (daemon not running) isn't integrated.
   - The float re-anchor needs |current| < 2% of capacity, not just a low
     charge current, so a resting battery isn't counted as full.
+- **No battery seen:** a reading under 8 V can't be a battery that's running
+  the Pi, so it means the sensor's VBUS wire is missing or loose (issue #47).
+  The UI shows a warning, and the estimate, history and low-battery policy
+  ignore the reading; otherwise the Pi would shut down after every boot.
 - **Temperature:** the DS18B20 is read only from family-28 devices.
 - **Bare 1-Wire bus:** without the probe and its 4.7 kΩ resistor, GPIO4
   floats (the `w1-gpio` overlay sets no pull). The kernel's bus search then
