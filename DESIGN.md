@@ -946,7 +946,7 @@ SQLite on `/data`, a few hundred KB.
 
 **Implemented (Phase 4, `internal/power`).**
 - **Driver:** a small INA226 driver over `/dev/i2c-1` (no library). It
-  checks the chip's manufacturer and die IDs, then averages 128 samples
+  checks the chip's manufacturer and die IDs (any die revision), then averages 128 samples
   with 1.1 ms conversions, about 280 ms per reading, smoothing the amp's
   audio ripple. Current comes from the shunt-voltage register (2.5 µV/bit
   ÷ 2 mΩ = 1.25 mA/bit), so no calibration register is needed.
@@ -960,6 +960,10 @@ SQLite on `/data`, a few hundred KB.
   - A gap over 2 min (daemon not running) isn't integrated.
   - The float re-anchor needs |current| < 2% of capacity, not just a low
     charge current, so a resting battery isn't counted as full.
+- **No battery seen:** a reading under 8 V can't be a battery that's running
+  the Pi, so it means the sensor's VBUS wire is missing or loose (issue #47).
+  The UI shows a warning, and the estimate, history and low-battery policy
+  ignore the reading; otherwise the Pi would shut down after every boot.
 - **Temperature:** the DS18B20 is read only from family-28 devices.
 - **Bare 1-Wire bus:** without the probe and its 4.7 kΩ resistor, GPIO4
   floats (the `w1-gpio` overlay sets no pull). The kernel's bus search then

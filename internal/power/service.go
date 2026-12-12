@@ -157,6 +157,9 @@ const (
 	saveSoCEvery = 5 * time.Minute
 	reopenEvery  = time.Minute
 	hotC         = 50
+	// minPackV is less than a 12 V battery can give and still run the Pi:
+	// anything lower means the sensor isn't connected to one.
+	minPackV = 8
 )
 
 // shutdownDelay lets the show fade and stop before powering off; a
@@ -181,6 +184,7 @@ type loop struct {
 	sumV, sumA   float64
 	n            int
 	shuttingDown bool
+	noPack       bool // the last reading was below minPackV
 }
 
 // Run monitors until ctx is cancelled.
@@ -265,6 +269,24 @@ func (s *Service) step(ctx context.Context, l *loop, now time.Time) {
 	}
 	l.readErrs = 0
 	l.lastRead = r
+
+	// Don't let a loose or missing wire look like a flat battery and shut
+	// the Pi down at every boot (#47).
+	if noPack := r.Volts < minPackV; noPack != l.noPack {
+		l.noPack = noPack
+		l.lastPublish = time.Time{}
+		if noPack {
+			s.Log.Warn("battery sensor sees no battery; ignoring it", "volts", r.Volts)
+		} else {
+			s.Log.Info("battery sensor sees the battery", "volts", r.Volts)
+		}
+	}
+	if l.noPack {
+		if now.Sub(l.lastPublish) >= publishEvery {
+			s.publish(l, now, true)
+		}
+		return
+	}
 
 	if l.soc.Update(r, now, l.set.Battery) {
 		s.Log.Info("battery full; charge estimate re-anchored to 100%", "volts", r.Volts)
@@ -357,6 +379,9 @@ func (s *Service) publish(l *loop, now time.Time, present bool) {
 			st.Percent = &p
 		}
 		st.TempC = l.temp
+		if l.noPack {
+			st.Warnings = append(st.Warnings, fmt.Sprintf("The battery sensor sees no battery (%.1f V), so low-battery protection is off. If a battery is connected, check the wire from battery + to the sensor's VBUS pin.", r.Volts))
+		}
 		st.Level, st.Reason, st.LevelSince = l.policy.Level()
 		if l.temp != nil && *l.temp < 0 && st.Charging {
 			st.Warnings = append(st.Warnings, fmt.Sprintf("Battery below 0 °C (%.0f °C) while charging: LiFePO4 can be damaged (§9.5).", *l.temp))

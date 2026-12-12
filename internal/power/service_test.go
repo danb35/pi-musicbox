@@ -127,6 +127,36 @@ func TestServiceShutsDown(t *testing.T) {
 	}
 }
 
+// A sensor with no voltage wire mustn't look like a flat battery (#47).
+func TestServiceIgnoresMissingBattery(t *testing.T) {
+	old := shutdownDelay
+	shutdownDelay = time.Millisecond
+	defer func() { shutdownDelay = old }()
+	rec := &recorder{}
+	m := &fakeMeter{r: Reading{Volts: 0.006}}
+	s := newService(m, rec)
+	l := &loop{set: s.Settings}
+	ctx := context.Background()
+	for i := 0; i < 120; i++ {
+		s.step(ctx, l, t0.Add(time.Duration(i)*time.Second))
+	}
+	time.Sleep(20 * time.Millisecond)
+	rec.mu.Lock()
+	if rec.off != 0 || len(rec.policies) != 0 || len(rec.minutes) != 0 {
+		t.Errorf("acted on 0 V: off %d, policies %v, minutes %v", rec.off, rec.policies, rec.minutes)
+	}
+	rec.mu.Unlock()
+	if st := s.Status(); !st.Present || st.Level != LevelNormal || len(st.Warnings) != 1 {
+		t.Errorf("status %+v", st)
+	}
+	// Once it's wired, everything works and the warning goes.
+	m.set(Reading{Volts: 13.2, Amps: 1})
+	s.step(ctx, l, t0.Add(121*time.Second))
+	if st := s.Status(); st.Volts != 13.2 || len(st.Warnings) != 0 {
+		t.Errorf("after wiring: %+v", st)
+	}
+}
+
 func TestSettingsValidate(t *testing.T) {
 	if err := DefaultSettings().Validate(); err != nil {
 		t.Fatal(err)

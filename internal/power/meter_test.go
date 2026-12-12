@@ -19,6 +19,17 @@ func TestDecode(t *testing.T) {
 	}
 }
 
+func TestIsINA226(t *testing.T) {
+	for _, die := range []uint16{0x2260, 0x2261} {
+		if !isINA226(0x5449, die) {
+			t.Errorf("die %04x rejected", die)
+		}
+	}
+	if isINA226(0x5449, 0x2270) || isINA226(0xffff, 0xffff) || isINA226(0, 0) {
+		t.Error("another chip accepted")
+	}
+}
+
 func TestParseTemp(t *testing.T) {
 	for in, want := range map[string]float64{"21437\n": 21.4, "-1250": -1.3, "0": 0} {
 		if got, ok := parseTemp(in); !ok || got != want {
