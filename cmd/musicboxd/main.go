@@ -159,6 +159,12 @@ func main() {
 			return soc, ok && err == nil
 		},
 		SaveSoC: func(ctx context.Context, soc power.SoC) error { return db.SetJSON(ctx, "soc", soc) },
+		Seen: func(ctx context.Context) bool {
+			var seen bool
+			ok, err := db.GetJSON(ctx, "battery_monitor_seen", &seen)
+			return ok && err == nil && seen
+		},
+		MarkSeen: func(ctx context.Context) error { return db.SetJSON(ctx, "battery_monitor_seen", true) },
 		Record: func(ctx context.Context, m power.Minute) error {
 			return db.AddPowerMinute(ctx, store.PowerMinute{At: m.At, Volts: m.Volts, Amps: m.Amps, SoC: m.SoC, Temp: m.Temp})
 		},
