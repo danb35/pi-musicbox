@@ -156,7 +156,9 @@
     {#if auth.pinSet && !auth.authorized}
       <button class="chip lock" onclick={() => (auth.needed = true)}>🔒 Locked · Unlock</button>
     {/if}
-    {#if st.battery}
+    {#if st.battery?.missing}
+      <a class="chip warn" href="#/power">🔋 No sensor</a>
+    {:else if st.battery}
       {@const b = st.battery}
       <a class="chip" class:warn={b.level !== 'normal'} href="#/power">🔋 {b.percent != null ? b.percent + '%' : b.volts.toFixed(1) + ' V'}{b.charging ? ' ⚡' : ''}</a>
     {/if}

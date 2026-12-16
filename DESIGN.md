@@ -964,6 +964,11 @@ SQLite on `/data`, a few hundred KB.
   - A gap over 2 min (daemon not running) isn't integrated.
   - The float re-anchor needs |current| < 2% of capacity, not just a low
     charge current, so a resting battery isn't counted as full.
+- **Missing sensor:** once a sensor has been found, the database remembers
+  it. If it then stops answering, or isn't there at boot, the Home page shows
+  "No sensor" and the Battery page says low-battery protection is off, even
+  on `auto`. Setting the monitor to None silences it. (Found on the test box,
+  where a loose 3.3 V wire made the sensor vanish from the UI.)
 - **No battery seen:** a reading under 8 V can't be a battery that's running
   the Pi, so it means the sensor's VBUS wire is missing or loose (issue #47).
   The UI shows a warning, and the estimate, history and low-battery policy

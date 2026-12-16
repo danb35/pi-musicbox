@@ -196,6 +196,10 @@ func round(x float64, places int) float64 {
 	return math.Round(x*p) / p
 }
 
+// MissingMonitor is shown when the battery sensor has gone.
+const MissingMonitor = "The battery sensor isn't answering, so low-battery protection is off. " +
+	"Check its wiring. If it was removed on purpose, set Battery monitor to None on the Battery page."
+
 // batteryJSON is the battery summary on the home screen.
 type batteryJSON struct {
 	Percent    *int        `json:"percent,omitempty"`
@@ -203,6 +207,7 @@ type batteryJSON struct {
 	Charging   bool        `json:"charging"`
 	Volts      float64     `json:"volts"`
 	Level      power.Level `json:"level"`
+	Missing    bool        `json:"missing,omitempty"` // see power.Status
 	Reason     string      `json:"reason,omitempty"`
 	Warnings   []string    `json:"warnings"`
 }
@@ -212,6 +217,9 @@ func (s *Server) battery() *batteryJSON {
 		return nil
 	}
 	st := s.Power.Status()
+	if st.Missing {
+		return &batteryJSON{Missing: true, Warnings: []string{MissingMonitor}}
+	}
 	if !st.Present {
 		return nil
 	}

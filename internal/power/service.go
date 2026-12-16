@@ -64,8 +64,11 @@ func (s Settings) Validate() error {
 
 // Status is the battery as the UI shows it.
 type Status struct {
-	Monitor    string    `json:"monitor"`
-	Present    bool      `json:"present"` // a monitor is answering
+	Monitor string `json:"monitor"`
+	Present bool   `json:"present"` // a monitor is answering
+	// Missing: none is answering, but one is expected (set to "ina226",
+	// or seen before on "auto"), so low-battery protection is off.
+	Missing    bool      `json:"missing,omitempty"`
 	Error      string    `json:"error,omitempty"`
 	Volts      float64   `json:"volts"`
 	Amps       float64   `json:"amps"` // > 0 discharging
@@ -97,6 +100,10 @@ type Service struct {
 	// Load and Save persist the charge estimate across restarts.
 	LoadSoC func(ctx context.Context) (SoC, bool)
 	SaveSoC func(ctx context.Context, s SoC) error
+	// Seen and MarkSeen remember that a monitor has been found once, so
+	// on "auto" a missing one is reported, not taken as "none fitted".
+	Seen     func(ctx context.Context) bool
+	MarkSeen func(ctx context.Context) error
 	// Record stores a minute of history.
 	Record func(ctx context.Context, m Minute) error
 	// OnPolicy hands the scheduler the policy's restriction (nil = none).
@@ -185,6 +192,7 @@ type loop struct {
 	n            int
 	shuttingDown bool
 	noPack       bool // the last reading was below minPackV
+	seen         bool // a monitor has been found, now or before
 }
 
 // Run monitors until ctx is cancelled.
@@ -203,6 +211,9 @@ func (s *Service) Run(ctx context.Context) {
 		if soc, ok := s.LoadSoC(ctx); ok {
 			l.soc = soc
 		}
+	}
+	if s.Seen != nil {
+		l.seen = s.Seen(ctx)
 	}
 	if s.OnPolicy != nil {
 		s.OnPolicy(nil)
@@ -254,6 +265,12 @@ func (s *Service) step(ctx context.Context, l *loop, now time.Time) {
 		}
 		s.Log.Info("battery monitor found", "addr", fmt.Sprintf("0x%02x", l.set.Address), "shunt_ohms", l.set.ShuntOhms)
 		l.meter, l.openErr, l.readErrs = m, nil, 0
+		if !l.seen && s.MarkSeen != nil {
+			if err := s.MarkSeen(ctx); err != nil {
+				s.Log.Warn("remembering the battery monitor", "err", err)
+			}
+		}
+		l.seen = true
 	}
 
 	r, err := l.meter.Read()
@@ -364,8 +381,11 @@ func (s *Service) step(ctx context.Context, l *loop, now time.Time) {
 func (s *Service) publish(l *loop, now time.Time, present bool) {
 	l.lastPublish = now
 	st := Status{Monitor: l.set.Monitor, Present: present, Warnings: []string{}, UpdatedAt: now}
-	if !present && l.openErr != nil && l.set.Monitor == "ina226" {
-		st.Error = l.openErr.Error()
+	if !present && (l.set.Monitor == "ina226" || l.set.Monitor == "auto" && l.seen) {
+		st.Missing = true
+		if l.openErr != nil {
+			st.Error = l.openErr.Error()
+		}
 	}
 	if present {
 		r := l.lastRead
@@ -391,7 +411,7 @@ func (s *Service) publish(l *loop, now time.Time, present bool) {
 		}
 	}
 	s.mu.Lock()
-	changed := st.Present != s.status.Present || st.Level != s.status.Level || st.Reason != s.status.Reason ||
+	changed := st.Present != s.status.Present || st.Missing != s.status.Missing || st.Level != s.status.Level || st.Reason != s.status.Reason ||
 		len(st.Warnings) != len(s.status.Warnings) || st.Volts != s.status.Volts || st.Amps != s.status.Amps
 	s.status = st
 	s.mu.Unlock()
