@@ -157,6 +157,52 @@ func TestServiceIgnoresMissingBattery(t *testing.T) {
 	}
 }
 
+// A sensor that has worked once and then goes is reported, even on "auto"
+// and across a restart; one that has never been fitted isn't.
+func TestServiceReportsMissingMonitor(t *testing.T) {
+	ctx := context.Background()
+	m := &fakeMeter{r: Reading{Volts: 13.2, Amps: 0.1}}
+	rec := &recorder{}
+	s := newService(m, rec)
+	seen := false
+	s.Seen = func(context.Context) bool { return seen }
+	s.MarkSeen = func(context.Context) error { seen = true; return nil }
+	l := &loop{set: s.Settings}
+	s.step(ctx, l, t0)
+	if st := s.Status(); !st.Present || st.Missing || !seen {
+		t.Fatalf("found: %+v, seen %v", st, seen)
+	}
+	// It stops answering.
+	gone := errors.New("remote I/O error")
+	s.Open = func(Settings) (Meter, error) { return nil, gone }
+	l.meter.Close()
+	l.meter, l.openErr, l.lastOpen = nil, gone, time.Time{}
+	s.step(ctx, l, t0.Add(time.Second))
+	if st := s.Status(); st.Present || !st.Missing || st.Error == "" {
+		t.Errorf("gone: %+v", st)
+	}
+	// After a restart it's still expected.
+	l = &loop{set: s.Settings, seen: s.Seen(ctx)}
+	s.step(ctx, l, t0.Add(time.Hour))
+	if st := s.Status(); !st.Missing {
+		t.Errorf("after restart: %+v", st)
+	}
+	// Set to none: nothing to report.
+	l.set.Monitor = "none"
+	s.step(ctx, l, t0.Add(2*time.Hour))
+	if st := s.Status(); st.Missing {
+		t.Errorf("none: %+v", st)
+	}
+	// Never fitted, on auto: not missing.
+	s2 := newService(nil, &recorder{})
+	s2.Seen = func(context.Context) bool { return false }
+	l2 := &loop{set: s2.Settings, seen: false}
+	s2.step(ctx, l2, t0)
+	if st := s2.Status(); st.Missing {
+		t.Errorf("never fitted: %+v", st)
+	}
+}
+
 func TestSettingsValidate(t *testing.T) {
 	if err := DefaultSettings().Validate(); err != nil {
 		t.Fatal(err)

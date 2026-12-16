@@ -75,6 +75,9 @@
       <h2>No battery monitor</h2>
       {#if pw.monitor === 'none'}
         <p class="muted">Battery monitoring is set to “none”: schedules run as set, with no low-battery protection.</p>
+      {:else if pw.missing}
+        <div class="banner error">The battery sensor isn't answering, so low-battery protection is off: shows won't be shortened or skipped, and the music box won't shut down before the battery runs out.</div>
+        <p class="muted">Check its wiring and the 3.3 V supply to it (DESIGN §3.1). It's found again automatically within a minute. If it was removed on purpose, set Battery monitor to None below.{pw.error ? ` (${pw.error})` : ''}</p>
       {:else}
         <p class="muted">No INA226 monitor is answering{pw.error ? `: ${pw.error}` : ''}. Schedules run as set, with no low-battery protection. Check the wiring (DESIGN §3.1); it's found automatically within a minute of being connected.</p>
       {/if}
