@@ -212,6 +212,28 @@ func files(songs []gompd.Attrs) []string {
 	return out
 }
 
+// ErrNotPlaying is returned by Next when nothing is playing.
+var ErrNotPlaying = errors.New("nothing is playing")
+
+// Next skips to the next song. On the last song of a queue that doesn't
+// repeat, MPD's own "next" would stop, and the scheduler would take that
+// as the show ending, so it starts again from the top instead.
+func (c *Client) Next(ctx context.Context) error {
+	return c.with(func(conn *gompd.Client) error {
+		st, err := conn.Status()
+		if err != nil {
+			return err
+		}
+		if st["state"] != "play" {
+			return ErrNotPlaying
+		}
+		if _, ok := st["nextsong"]; ok {
+			return conn.Next()
+		}
+		return conn.Play(0)
+	})
+}
+
 // Volume returns MPD's current volume (0–100).
 func (c *Client) Volume(ctx context.Context) (int, error) {
 	vol := -1

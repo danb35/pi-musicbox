@@ -26,6 +26,7 @@ import (
 type Music interface {
 	Status(ctx context.Context) (mpd.Status, error)
 	SetVolume(ctx context.Context, v int) error
+	Next(ctx context.Context) error
 	Songs(ctx context.Context) ([]mpd.Song, error)
 	UpdateWait(ctx context.Context, path string) error
 	Playlists(ctx context.Context) ([]mpd.Playlist, error)
@@ -113,6 +114,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /api/play", s.play)
 	m.HandleFunc("POST /api/stop", s.stop)
 	m.HandleFunc("POST /api/resume", s.resume)
+	m.HandleFunc("POST /api/next", s.next)
 	m.HandleFunc("POST /api/volume", s.volume)
 
 	m.HandleFunc("GET /api/library", s.library)
@@ -305,6 +307,19 @@ func (s *Server) stop(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) resume(w http.ResponseWriter, r *http.Request) {
 	s.Control.Resume()
+	s.Notify()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// next skips to the next song of whatever is playing.
+func (s *Server) next(w http.ResponseWriter, r *http.Request) {
+	if err := s.Music.Next(r.Context()); errors.Is(err, mpd.ErrNotPlaying) {
+		httpError(w, http.StatusConflict, "Nothing is playing.")
+		return
+	} else if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	s.Notify()
 	w.WriteHeader(http.StatusNoContent)
 }
