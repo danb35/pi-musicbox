@@ -370,6 +370,7 @@ GET    /api/events                     SSE stream (driven by MPD idle + schedule
 POST   /api/play        {playlist, shuffle?, volume?}
 POST   /api/stop
 POST   /api/resume                     clear a manual override (§6.4)
+POST   /api/next                       skip to the next song (from the top after the last one; 409 if stopped)
 POST   /api/volume      {level}
 GET    /api/library     ?q=
 POST   /api/library     multipart upload (one file per request; progress client-side)

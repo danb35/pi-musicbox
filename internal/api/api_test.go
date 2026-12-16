@@ -30,6 +30,7 @@ type fakeMusic struct {
 	playlists map[string][]string
 	updates   []string
 	state     string // "" = stop
+	nexts     int
 }
 
 func (f *fakeMusic) Status(context.Context) (mpd.Status, error) {
@@ -45,6 +46,15 @@ func (f *fakeMusic) SetVolume(_ context.Context, v int) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.volume = v
+	return nil
+}
+func (f *fakeMusic) Next(context.Context) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.state != "play" {
+		return mpd.ErrNotPlaying
+	}
+	f.nexts++
 	return nil
 }
 func (f *fakeMusic) Songs(context.Context) ([]mpd.Song, error) {
@@ -302,6 +312,19 @@ func TestPlay(t *testing.T) {
 	e.do("POST", "/api/resume", nil, nil)
 	if e.ctl.stopped != 1 || e.ctl.resumed != 1 {
 		t.Error("stop/resume not passed on")
+	}
+}
+
+func TestNext(t *testing.T) {
+	e := newEnv(t)
+	if code := e.do("POST", "/api/next", nil, nil); code != 409 {
+		t.Errorf("stopped: %d", code)
+	}
+	e.mus.mu.Lock()
+	e.mus.state = "play"
+	e.mus.mu.Unlock()
+	if code := e.do("POST", "/api/next", nil, nil); code != 204 || e.mus.nexts != 1 {
+		t.Errorf("playing: %d, %d skips", code, e.mus.nexts)
 	}
 }
 

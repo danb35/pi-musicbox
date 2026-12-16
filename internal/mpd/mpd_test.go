@@ -3,6 +3,7 @@ package mpd
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -26,6 +27,8 @@ type fakeMPD struct {
 	state     string
 	volume    int
 	random    bool
+	repeat    bool
+	pos       int // current song in the queue
 	queue     []string
 	playlists map[string][]string
 	vols      []int // every setvol, in order
@@ -127,7 +130,14 @@ func (f *fakeMPD) serve(c net.Conn) {
 			f.mu.Unlock()
 			return
 		case "status":
-			reply = fmt.Sprintf("volume: %d\nrandom: %d\nstate: %s\nOK\n", f.volume, b2i(f.random), f.state)
+			reply = fmt.Sprintf("volume: %d\nrandom: %d\nrepeat: %d\nstate: %s\n", f.volume, b2i(f.random), b2i(f.repeat), f.state)
+			if f.state != "stop" && len(f.queue) > 0 {
+				reply += fmt.Sprintf("song: %d\n", f.pos)
+				if f.repeat || f.pos+1 < len(f.queue) {
+					reply += fmt.Sprintf("nextsong: %d\n", (f.pos+1)%len(f.queue))
+				}
+			}
+			reply += "OK\n"
 		case "clear":
 			f.queue, f.state = nil, "stop"
 			f.notify()
@@ -168,11 +178,29 @@ func (f *fakeMPD) serve(c net.Conn) {
 			f.outputs[i].enabled = a[0] == "enableoutput"
 		case "random":
 			f.random = a[1] == "1"
-		case "repeat", "single", "consume":
+		case "repeat":
+			f.repeat = a[1] == "1"
+		case "next":
+			if f.state == "play" {
+				f.pos++
+				if f.pos >= len(f.queue) {
+					f.pos = 0
+					if !f.repeat {
+						f.state = "stop"
+					}
+				}
+				f.notify()
+			}
+		case "single", "consume":
 		case "setvol":
 			f.volume, _ = strconv.Atoi(a[1])
 			f.vols = append(f.vols, f.volume)
 		case "play":
+			if len(a) > 1 {
+				if n, err := strconv.Atoi(a[1]); err == nil && n >= 0 {
+					f.pos = n
+				}
+			}
 			if len(f.queue) > 0 {
 				f.state = "play"
 				f.notify()
@@ -278,6 +306,42 @@ func TestStopFadesOutAndRestoresVolume(t *testing.T) {
 	// [80 (play), ..fade.., 0, 80 (restore)]
 	if n := len(vols); n < 4 || vols[n-2] != 0 || vols[n-1] != 80 {
 		t.Errorf("setvol sequence %v", vols)
+	}
+}
+
+func TestNext(t *testing.T) {
+	f, sock := startFake(t)
+	c := New(sock)
+	ctx := context.Background()
+	if err := c.Next(ctx); !errors.Is(err, ErrNotPlaying) {
+		t.Fatalf("stopped: %v", err)
+	}
+	if err := c.Play(ctx, scheduler.PlayRequest{Playlist: "Holiday Mix", Volume: 50}); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	f.pos = 0
+	n := len(f.queue)
+	f.mu.Unlock()
+	if n < 2 {
+		t.Fatalf("need 2+ songs, have %d", n)
+	}
+	pos := func() (string, int) { f.mu.Lock(); defer f.mu.Unlock(); return f.state, f.pos }
+	if err := c.Next(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if st, p := pos(); st != "play" || p != 1 {
+		t.Errorf("after next: %s at %d", st, p)
+	}
+	// Last song, repeat off: back to the top, still playing.
+	f.mu.Lock()
+	f.pos = n - 1
+	f.mu.Unlock()
+	if err := c.Next(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if st, p := pos(); st != "play" || p != 0 {
+		t.Errorf("past the end: %s at %d", st, p)
 	}
 }
 

@@ -53,6 +53,7 @@
   })
   const stop = () => act(() => api.post('/stop'))
   const resume = () => act(() => api.post('/resume'))
+  const next = () => act(() => api.post('/next'))
 
   const until = (iso) => `${fmtDay(iso, tz) === 'today' ? '' : fmtDay(iso, tz) + ' at '}${fmtTime(iso, tz)}`
 
@@ -113,7 +114,10 @@
     {/if}
 
     {#if isPlaying}
-      <button class="big primary" onclick={stop} disabled={busy}>■ Stop</button>
+      <div class="row controls">
+        <button class="big primary grow" onclick={stop} disabled={busy}>■ Stop</button>
+        <button class="big skip" onclick={next} disabled={busy} aria-label="Next track" title="Next track">⏭ Next</button>
+      </div>
     {:else if playlists.length}
       <div class="row picker">
         <select bind:value={choice} class="grow" aria-label="Playlist">
@@ -178,6 +182,8 @@
   .headline { font-size: 1.15rem; font-weight: 600; }
   .song { margin-top: -4px; }
   .big { width: 100%; min-height: 64px; font-size: 1.25rem; margin: 8px 0; }
+  .controls { flex-wrap: nowrap; }
+  .controls .skip { width: auto; flex: 0 0 auto; padding: 0 20px; }
   .picker { margin-top: 8px; }
   .resume { width: 100%; }
   .vol { display: block; margin-top: 12px; }
